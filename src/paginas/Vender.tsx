@@ -105,7 +105,7 @@ export default function Vender() {
         {lineas.length ? <div>{lineas.map(({ i, o, p, n }) => (
           <div className="renglon" key={p.id}>
             <span className="fuerte">{p.nombre}</span><button className="icono" style={{ width: 30, height: 30, justifySelf: 'end' }} aria-label={`Quitar ${p.nombre}`} onClick={() => cambiar({ items: b.items.filter((x) => x !== o) })}><Trash2 size={17} /></button>
-            <div className="fila"><div className="pasos"><button className="icono" aria-label="Menos" onClick={() => poner(p, -1)}><Minus size={16} /></button>
+            <div className="fila envuelve" style={{ gap: 6 }}><div className="pasos"><button className="icono" aria-label="Menos" onClick={() => poner(p, -1)}><Minus size={16} /></button>
               <input aria-label={`Cantidad de ${p.nombre}`} inputMode="decimal" value={i.cantidad} onFocus={(e) => e.target.select()} onChange={(e) => { const c = e.target.value.replace(',', '.'); if (/^\d*\.?\d{0,3}$/.test(c)) cambiar({ items: b.items.map((x) => (x === o ? { ...x, cantidad: c } : x)) }) }} />
               <button className="icono" aria-label="Más" onClick={() => poner(p, 1)}><Plus size={16} /></button></div><span className="suave chico num">× {dinero(i.precio)}</span></div>
             <b className="num" style={{ alignSelf: 'center' }}>{dinero(r2(n * i.precio))}</b>

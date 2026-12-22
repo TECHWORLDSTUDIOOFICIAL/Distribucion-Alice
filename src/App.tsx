@@ -61,7 +61,7 @@ function Marco() {
     ...(admin ? [{ a: '/usuarios', t: 'Usuarios', i: UserCog }, { a: '/ajustes', t: 'Ajustes', i: Settings }] : []),
   ]
   const enlace = (p: (typeof paginas)[number]) => (
-    <NavLink key={p.a} to={p.a} end={p.a === '/'} className="nav" onClick={() => setMenu(false)}><p.i size={20} /><span>{p.t}</span>{!!p.n && <span className="globo">{p.n}</span>}</NavLink>
+    <NavLink key={p.a} to={p.a} end={p.a === '/'} className="nav" title={p.t} onClick={() => setMenu(false)}><p.i size={20} /><span>{p.t}</span>{!!p.n && <span className="globo">{p.n}</span>}</NavLink>
   )
   if (s.aviso === 'bloqueado') return (
     <div className="entrada"><div className="tarjeta"><img src="./logo.png" alt="Distribución Alice" /><p>Su usuario está desactivado. Hable con el administrador.</p>
@@ -71,7 +71,7 @@ function Marco() {
     <HashRouter>
       <div className="marco">
         <nav className="lateral" aria-label="Principal"><img src="./logo.png" alt="Distribución Alice" />{paginas.map(enlace)}
-          <span className="crece" /><button className="nav" onClick={() => setSaliendo(true)}><LogOut size={20} />Cerrar sesión</button></nav>
+          <span className="crece" /><button className="nav" title="Cerrar sesión" aria-label="Cerrar sesión" onClick={() => setSaliendo(true)}><LogOut size={20} /><span>Cerrar sesión</span></button></nav>
         <div style={{ minWidth: 0 }}>
           <header className="barra">
             <img src="./logo.png" alt="Distribución Alice" />

@@ -78,7 +78,7 @@ export function Tabla<T>({ cols, filas, clave, abrir, vacio }: { cols: Col<T>[];
   if (!filas.length) return <div className="tarjeta"><Vacio>{vacio}</Vacio></div>
   return (
     <div className="tarjeta envoltura">
-      <table className="tabla">
+      <table className={`tabla ${cols.length <= 3 ? 'pocas' : cols.length <= 5 ? 'medias' : 'muchas'}`}>
         <thead><tr>{cols.map((c) => <th key={c.t} className={c.der ? 'der' : ''}>{c.t}</th>)}</tr></thead>
         <tbody>{filas.slice(0, max).map((f) => (
           <tr key={clave(f)} className={abrir ? 'clic' : ''} tabIndex={abrir ? 0 : undefined} onClick={abrir && (() => abrir(f))}
