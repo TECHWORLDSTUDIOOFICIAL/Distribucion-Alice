@@ -1,10 +1,13 @@
 import type { Config, Pago, Venta, Cliente } from './db'
+import { aBase64, Equipo, esNativo, type Bluetooth } from './nativo'
+import { aEscpos, ticketEnPuntos } from './escpos'
+import { avisar } from '../ui'
 import { cant, dinero, fecha, hora, num, METODOS, r2 } from './formato'
 
 const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 // ---------- Impresora de ESTE equipo ----------
-export interface Impresora { modelo: string; papel: number; util: number; izq: number; letra: 'chica' | 'normal' | 'grande'; logo: boolean }
+export interface Impresora { modelo: string; papel: number; util: number; izq: number; letra: 'chica' | 'normal' | 'grande'; logo: boolean; bt?: Bluetooth }
 /** [clave, nombre, ancho del rollo en mm, ancho útil en mm]. El cabezal siempre imprime menos que el rollo. */
 export const MODELOS: readonly (readonly [string, string, number, number])[] = [
   ['58', '57 / 58 mm (portátil Bluetooth)', 58, 48], ['70', '69.5 / 70 mm', 70, 57], ['76', '75 / 76 mm (matricial)', 76, 63], ['80', '79.5 / 80 mm (la más común)', 80, 72],
@@ -24,25 +27,37 @@ export function imprimir(html: string, cfg: Config, imp = impresora(cfg)) {
   const caja = document.getElementById('impresion')!
   const hoja = esHoja(imp)
   const letra = (hoja ? 12 : imp.util <= 50 ? 10.5 : imp.util <= 60 ? 11 : imp.util <= 80 ? 12 : 14) * { chica: 0.88, normal: 1, grande: 1.18 }[imp.letra]
-  caja.innerHTML = `<style>
+  const estilos = `
     .doc{box-sizing:border-box;width:${imp.util}mm;margin-left:${imp.izq}mm;font:${letra}px/1.35 Arial,Helvetica,sans-serif;color:#000;overflow-wrap:anywhere;padding:${hoja ? '12mm 0' : '2mm 0 6mm'}}
     .doc h1{font-size:1.3em;margin:0;letter-spacing:0}.doc .c{text-align:center}.doc img{width:${hoja ? '55mm' : '75%'};${hoja ? '' : 'filter:grayscale(1) contrast(1.6)'}}
     .doc table{width:100%;border-collapse:collapse;margin:2mm 0}.doc td,.doc th{padding:.6mm 0;vertical-align:top;text-align:left;font-size:1em}
     .doc .d{text-align:right;white-space:nowrap;overflow-wrap:normal;padding-left:2mm}.doc hr{border:0;border-top:1px dashed #000;margin:2mm 0}.doc tr{break-inside:avoid}
     .doc .t td{font-size:1.25em;font-weight:700}.doc .x{border:2px solid #000;text-align:center;font-weight:700;padding:1mm;margin:2mm 0}
     .doc .firma{margin-top:12mm;border-top:1px solid #000;text-align:center;padding-top:1mm}
-  </style><div class="doc">${html}</div>`
+  `
+  caja.innerHTML = `<style>${estilos}</style><div class="doc">${html}</div>`
   if (!imp.logo) caja.querySelectorAll('img').forEach((x) => x.remove())
   // Medición fuera de pantalla; después vuelve a quedar oculto salvo al imprimir.
   caja.style.cssText = 'display:block;position:absolute;left:-9999px;top:0'
   const lanzar = () => {
-    const mm = Math.ceil(caja.querySelector<HTMLElement>('.doc')!.offsetHeight * 0.26459) + 4
+    const doc = caja.querySelector<HTMLElement>('.doc')!
+    if (esNativo && imp.bt && !hoja) {
+      const bt = imp.bt
+      avisar(`Imprimiendo en ${bt.nombre}…`)
+      // El cabezal ya empieza en el borde útil, por eso aquí no lleva margen.
+      doc.style.marginLeft = '0'
+      void ticketEnPuntos(doc, estilos, imp.util).then((t) => Equipo.imprimirBluetooth({ mac: bt.mac, datos: aBase64(aEscpos(t, imp.papel >= 76)) }))
+        .catch((x: Error) => avisar(x.message || 'No se pudo imprimir', true)).finally(() => { caja.style.cssText = '' })
+      return
+    }
+    const mm = Math.ceil(doc.offsetHeight * 0.26459) + 4
     caja.style.cssText = ''
     // La medida se reemplaza en la próxima impresión y no al terminar: Android avisa "terminado" antes de dibujar la página.
     let st = document.getElementById('medida')
     if (!st) { st = document.createElement('style'); st.id = 'medida'; document.head.append(st) }
     st.textContent = `@page{size:${hoja ? (imp.modelo === 'a4' ? 'A4' : 'letter') : `${imp.papel}mm ${Math.max(mm, 50)}mm`};margin:0}`
-    window.print()
+    if (esNativo) void Equipo.imprimirSistema({ nombre: 'Distribucion Alice', ancho: imp.papel, alto: hoja ? (imp.modelo === 'a4' ? 297 : 279) : Math.max(mm, 50) }).catch((x: Error) => avisar(x.message, true))
+    else window.print()
   }
   const img = caja.querySelector('img')
   if (img && !img.complete) { img.onload = lanzar; img.onerror = () => { img.remove(); lanzar() } } else lanzar()

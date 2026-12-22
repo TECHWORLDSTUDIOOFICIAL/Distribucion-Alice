@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { db, yo, kv, abrir, type Venta, type Pago, type Cliente, type Item, type Metodo, type Condicion, type Perfil, type EnCola } from './db'
-import { supabase } from './supabase'
+import { supabase, SUPABASE_CLAVE, SUPABASE_URL } from './supabase'
 import { r2, sumarDias, totales } from './formato'
+import { Equipo, esNativo } from './nativo'
 
 // ---------- Estado visible en la barra superior ----------
 interface Estado { conexion: boolean; trabajando: boolean; ultimo: number | null; aviso: '' | 'sesion' | 'bloqueado' | 'error'; detalle: string }
@@ -78,6 +79,33 @@ export async function guardarCliente(c: Cliente) {
     await db.cola.add({ tipo: 'cliente', ref: c.id, titulo: `Cliente ${c.nombre}`, datos: { ...c } })
   })
   void sincronizar()
+}
+
+// ---------- Respaldo de lo pendiente ----------
+export async function respaldo() {
+  const cola = await db.cola.toArray()
+  return new Blob([JSON.stringify({ sistema: 'alice', usuario: yo.id, nombre: yo.nombre, fecha: new Date().toISOString(), cola })], { type: 'application/json' })
+}
+/** Vuelve a poner en cola un respaldo. Lo que ya llegó al servidor se ignora allá, así que no duplica. */
+export async function restaurar(f: File) {
+  let r: { sistema?: string; usuario?: string; nombre?: string; cola?: EnCola[] }
+  try { r = JSON.parse(await f.text()) } catch { throw new Error('El archivo no es un respaldo válido') }
+  if (r.sistema !== 'alice' || !Array.isArray(r.cola)) throw new Error('El archivo no es un respaldo válido')
+  if (r.usuario !== yo.id) throw new Error(`Este respaldo es de ${r.nombre ?? 'otro usuario'}. Entre con ese usuario para recuperarlo`)
+  const validos = r.cola.filter((e) => e.tipo in FUNCION && e.ref && e.datos)
+  const n = await db.transaction('rw', db.cola, db.ventas, db.pagos, db.clientes, async () => {
+    const hay = new Set((await db.cola.toArray()).map((e) => e.ref)); let n = 0
+    for (const { tipo, ref, titulo, datos } of validos) {
+      if (tipo !== 'cliente' && hay.has(ref)) continue
+      if (tipo === 'venta') { if (await db.ventas.get(ref)) continue; await db.ventas.add({ ...(datos as unknown as Venta), envio: 'pendiente' }) }
+      if (tipo === 'pago') { if (await db.pagos.get(ref)) continue; await db.pagos.add({ ...(datos as unknown as Pago), envio: 'pendiente' }) }
+      if (tipo === 'cliente') { if (await db.clientes.get(ref)) continue; await db.clientes.add(datos as unknown as Cliente) }
+      await db.cola.add({ tipo, ref, titulo, datos }); n++
+    }
+    return n
+  })
+  await sincronizar()
+  return n
 }
 
 async function descontar(v: Venta) {
@@ -202,6 +230,16 @@ async function bajar() {
   return true
 }
 
+// ---------- Copia para el envío en segundo plano (solo Android) ----------
+let sesion: { access_token: string; expires_at?: number; user: { id: string } } | null = null
+supabase.auth.onAuthStateChange((_, s) => { sesion = s })
+async function copiarPendientes() {
+  if (!esNativo || !db) return
+  const cola = await db.cola.toArray()
+  const s = sesion?.user.id === yo.id ? sesion : null
+  await Equipo.pendientes({ datos: cola.length ? JSON.stringify({ url: SUPABASE_URL, clave: SUPABASE_CLAVE, token: s?.access_token ?? '', vence: s?.expires_at ?? 0, cola: cola.map((e) => ({ funcion: FUNCION[e.tipo], datos: e.datos })) }) : '' })
+}
+
 // ---------- Ciclo ----------
 let enCurso: Promise<void> | null = null
 let repetir = false
@@ -214,6 +252,7 @@ export function sincronizar(): Promise<void> {
 }
 async function ciclo() {
   if (!db) return
+  await copiarPendientes().catch(console.error)
   if (!navigator.onLine) { poner({ conexion: false }); return }
   poner({ trabajando: true })
   try {
@@ -228,7 +267,7 @@ async function ciclo() {
     if (e instanceof SinRed) poner({ conexion: false })
     else if (e instanceof SinSesion) poner({ conexion: true, aviso: 'sesion' })
     else { console.error(e); poner({ aviso: 'error', detalle: (e as Error).message }) }
-  } finally { poner({ trabajando: false }) }
+  } finally { poner({ trabajando: false }); await copiarPendientes().catch(console.error) }
 }
 
 export function iniciarSync() {
@@ -237,8 +276,8 @@ export function iniciarSync() {
   const ya = () => void sincronizar()
   const visible = () => { if (document.visibilityState === 'visible') ya() }
   const caida = () => poner({ conexion: false })
-  addEventListener('online', ya); addEventListener('offline', caida); document.addEventListener('visibilitychange', visible)
+  addEventListener('online', ya); addEventListener('alice:volver', ya); addEventListener('offline', caida); document.addEventListener('visibilitychange', visible)
   const t = setInterval(visible, 120_000)
   ya()
-  return () => { removeEventListener('online', ya); removeEventListener('offline', caida); document.removeEventListener('visibilitychange', visible); clearInterval(t) }
+  return () => { removeEventListener('online', ya); removeEventListener('alice:volver', ya); removeEventListener('offline', caida); document.removeEventListener('visibilitychange', visible); clearInterval(t) }
 }

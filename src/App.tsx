@@ -7,6 +7,7 @@ import { abrir, db, olvidarPerfil, perfilGuardado, type Perfil } from './lib/db'
 import { iniciarSync, sincronizar, useSync } from './lib/sync'
 import { supabase } from './lib/supabase'
 import { hora } from './lib/formato'
+import { ENLACE_APK, Equipo, esNativo, versionNueva } from './lib/nativo'
 import { Tostadas, Ventana, useConfig } from './ui'
 import Entrar from './paginas/Entrar'
 import Inicio from './paginas/Inicio'
@@ -26,16 +27,26 @@ if (guardado) abrir(guardado)
 
 export default function App() {
   const [perfil, setPerfil] = useState<Perfil | null>(guardado)
-  const { needRefresh: [nueva], updateServiceWorker } = useRegisterSW()
   return <>
-    {nueva && <div className="aviso">Hay una versión nueva del sistema.<button className="boton" onClick={() => updateServiceWorker(true)}>Actualizar</button></div>}
+    {esNativo ? <AvisoApk /> : <AvisoWeb />}
     {perfil ? <Marco key={perfil.id} /> : <Entrar listo={(p) => { abrir(p); setPerfil(p) }} />}
     <Tostadas />
   </>
 }
 
+function AvisoWeb() {
+  const { needRefresh: [nueva], updateServiceWorker } = useRegisterSW()
+  return nueva ? <div className="aviso">Hay una versión nueva del sistema.<button className="boton" onClick={() => updateServiceWorker(true)}>Actualizar</button></div> : null
+}
+function AvisoApk() {
+  const [v, setV] = useState<string | null>(null)
+  useEffect(() => { const f = () => void versionNueva().then(setV); f(); addEventListener('alice:volver', f); return () => removeEventListener('alice:volver', f) }, [])
+  return v ? <div className="aviso">Hay una versión nueva ({v}). Se instala encima, sin borrar datos.<a className="boton" href={ENLACE_APK} target="_blank" rel="noreferrer">Descargar</a></div> : null
+}
+
 function Marco() {
   useEffect(iniciarSync, [])
+  useEffect(() => { if (esNativo) void Equipo.permitirAvisos().catch(() => {}) }, [])
   useConfig()
   const s = useSync()
   const perfil = perfilGuardado()! // se refresca con cada sincronización
@@ -45,6 +56,7 @@ function Marco() {
   const cola = useLiveQuery(() => db.cola.toArray(), [], [])
   const porAprobar = useLiveQuery(() => db.ventas.filter((v) => v.tipo === 'pedido' && v.estado === 'pendiente').count(), [], 0)
   const conError = cola.filter((c) => c.error).length
+  const horas = cola.reduce((m, c) => Math.max(m, typeof c.datos.fecha === 'string' ? (Date.now() - Date.parse(c.datos.fecha)) / 36e5 : 0), 0)
 
   const cerrar = async () => {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
@@ -84,6 +96,7 @@ function Marco() {
             <div className="chico der corta quien" style={{ maxWidth: 130 }}><div className="fuerte corta">{perfil.nombre}</div><div className="suave">{admin ? 'Administrador' : 'Vendedor'}</div></div>
           </header>
           {s.aviso === 'sesion' && <div className="aviso">Su sesión venció. Puede seguir vendiendo, pero debe entrar de nuevo para enviar los datos.<button className="boton" onClick={() => setSaliendo(true)}>Entrar de nuevo</button></div>}
+          {horas >= 4 && !conError && s.aviso !== 'sesion' && <div className="aviso">Lleva {Math.floor(horas)} horas con ventas sin enviar. Busque señal o guarde un respaldo.<Link className="boton" to="/pendientes">Ver pendientes</Link></div>}
           {s.aviso === 'error' && <div className="aviso malo">No se pudo actualizar la información: {s.detalle}</div>}
           <main className="contenido">
             <Routes>

@@ -4,6 +4,7 @@ import { UserPlus } from 'lucide-react'
 import { db, yo, type Perfil } from '../lib/db'
 import { sincronizar } from '../lib/sync'
 import { supabase, usuarios } from '../lib/supabase'
+import { ENLACE_APK, VERSION } from '../lib/nativo'
 import { Campo, Tabla, useAccion, useConfig, Ventana } from '../ui'
 
 export function Usuarios() {
@@ -46,5 +47,6 @@ export function Ajustes() {
     <section className="tarjeta pila"><h2>Dinero</h2><div className="rejilla2"><Campo t="Símbolo de moneda" name="moneda" required maxLength={5} defaultValue={c.moneda} />
       <Campo t="Nombre del impuesto" name="impuesto_nombre" defaultValue={c.impuesto_nombre} /><Campo t="Impuesto %" name="impuesto_pct" type="number" min="0" max="100" step="0.01" defaultValue={c.impuesto_pct} ayuda="Se suma al precio. Use 0 si no cobra impuesto" />
       <Campo t="Descuento máximo del vendedor %" name="descuento_max" type="number" min="0" max="100" step="0.01" defaultValue={c.descuento_max} ayuda="Use 0 para que no pueda dar descuentos" /></div></section>
-    <div><button className="boton pri" disabled={ocupado}>Guardar ajustes</button></div></form></>
+    <div><button className="boton pri" disabled={ocupado}>Guardar ajustes</button></div>
+    <section className="tarjeta pila"><h2>Aplicación Android</h2><p className="suave">Abra este enlace en el teléfono del vendedor para instalarla o actualizarla. Versión {VERSION}.</p><div><a className="boton" href={ENLACE_APK} target="_blank" rel="noreferrer">Descargar aplicación</a></div></section></form></>
 }

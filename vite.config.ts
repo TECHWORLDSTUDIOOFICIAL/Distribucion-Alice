@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import paquete from './package.json' with { type: 'json' }
 
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(paquete.version) },
+  build: { target: ['chrome87', 'safari14'] }, // teléfonos que no actualizan su navegador
   base: './', // rutas relativas: sirve igual en GitHub Pages, dominio propio o dentro de un APK
   plugins: [
     react(),

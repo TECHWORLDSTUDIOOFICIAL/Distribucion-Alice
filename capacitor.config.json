@@ -1,0 +1,12 @@
+{
+  "appId": "com.distribucionalice.app",
+  "appName": "Distribución Alice",
+  "webDir": "dist",
+  "backgroundColor": "#ffffff",
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT",
+      "insetsHandling": "css"
+    }
+  }
+}

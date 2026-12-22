@@ -21,3 +21,18 @@ Pruebas de la base en un Postgres local vacío:
 ```bash
 cat supabase/tests/stub.sql supabase/migrations/*.sql supabase/tests/prueba.sql | psql -v ON_ERROR_STOP=1
 ```
+
+## Aplicación Android
+
+Es el mismo sistema dentro de un APK (Capacitor 8, Android 7 o superior). Lo propio de Android está en `android/app/src/main/java/com/distribucionalice/app/`:
+
+- `EquipoPlugin.java`: impresión Bluetooth ESC/POS y diálogo de impresión.
+- `EnvioWorker.java`: envía lo pendiente con la app cerrada cuando vuelve internet. Si la sesión venció, avisa.
+
+Para publicar una versión nueva: suba `version` en `package.json`, compile y haga push. La app avisa a los teléfonos.
+
+```bash
+ALICE_LLAVE=/ruta/alice.jks ALICE_CLAVE=... ./android/compilar.sh
+```
+
+El APK queda en `descargas/` y se publica junto con la web. **La llave de firma no está en el repositorio y no se puede reponer:** sin ella los teléfonos no aceptan actualizaciones y habría que desinstalar, lo que borra las ventas sin enviar.

@@ -1,5 +1,7 @@
 :root{
   color-scheme:light;
+  /* En Android la app ocupa toda la pantalla: se reserva el espacio de la barra de estado y de gestos. */
+  --st:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--sb:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
   --azul:#0b4ea2;--azul-osc:#083a7a;--azul-suave:#e8f0fb;--rojo:#c8141d;--rojo-suave:#fdecec;
   --verde:#0f7a43;--verde-suave:#e5f5ec;--ambar:#8a5300;--ambar-suave:#fff3dc;
   --tinta:#14202e;--tinta2:#55637a;--linea:#e1e7ef;--fondo:#f4f6fa;--sup:#fff;
@@ -153,14 +155,14 @@ a.cifra:hover{border-color:#b9cbe6}
 @media(max-width:860px){
   .marco{display:block}.lateral{display:none}
   .barra{padding:8px 14px}.quien{display:none}.barra img{display:block}.aviso{padding:10px 14px}
-  .contenido{padding:18px 14px calc(96px + env(safe-area-inset-bottom))}
-  .inferior{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid var(--linea);z-index:30;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .contenido{padding:18px 14px calc(96px + var(--sb))}
+  .inferior{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid var(--linea);z-index:30;padding:4px 4px calc(4px + var(--sb))}
   .inferior .nav{flex-direction:column;gap:3px;font-size:.74rem;padding:7px 2px;align-items:center;position:relative}
   .inferior .globo{position:absolute;top:2px;right:18%}
   .vender{display:block}.catalogo{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:70px}
   .carrito{display:none}.carrito.abierto{display:grid;align-content:start;position:fixed;inset:0;max-height:none;border-radius:0;border:0;z-index:40;padding:14px 16px 28px}
   .soloMovil{display:flex!important}
-  .verCarrito{display:flex!important;position:fixed;left:14px;right:14px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:29;justify-content:space-between;min-height:54px;box-shadow:0 8px 24px #0b4ea255}
+  .verCarrito{display:flex!important;position:fixed;left:14px;right:14px;bottom:calc(74px + var(--sb));z-index:29;justify-content:space-between;min-height:54px;box-shadow:0 8px 24px #0b4ea255}
   .velo{padding:0;place-items:end stretch}.ventana,.ventana.ancha{max-width:none;max-height:94dvh;border-radius:18px 18px 0 0}
   .ventana>footer .boton{flex:1}
   .tostadas{bottom:86px}
@@ -179,3 +181,6 @@ a.cifra:hover{border-color:#b9cbe6}
 input[type=date].ent{min-width:0}
 .fila{max-width:100%}.fila>input.ent{min-width:0;flex:1 1 auto}
 @media(max-width:380px){.tabla td{flex-wrap:wrap;justify-content:space-between!important;row-gap:0!important}}
+body{padding-top:var(--st)}.barra{top:var(--st)}body::before{content:"";position:fixed;inset:0 0 auto;height:var(--st);background:#fff;z-index:45}
+.velo{padding-top:max(20px,var(--st))}
+@media(max-width:860px){.carrito.abierto{padding-top:calc(14px + var(--st));padding-bottom:calc(28px + var(--sb))}.velo{padding-top:var(--st)}.ventana,.ventana.ancha{max-height:calc(94dvh - var(--st));padding-bottom:var(--sb)}}

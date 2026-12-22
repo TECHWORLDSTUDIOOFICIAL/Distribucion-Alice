@@ -1,4 +1,5 @@
 import escribir from 'write-excel-file/universal'
+import { guardarArchivo } from './nativo'
 
 export type Celda = string | number | Date
 export interface Hoja { hoja: string; titulos: string[]; filas: Celda[][]; /** Columnas que llevan total al pie. */ suma?: number[]; ancho?: number }
@@ -17,6 +18,5 @@ export async function exportar(archivo: string, hojas: Hoja[]) {
       ...(h.suma?.length && h.filas.length ? [h.titulos.map((_, i) => i === 0 ? celda('TOTAL', true) : h.suma!.includes(i) ? celda(Math.round(h.filas.reduce((s, f) => s + (Number(f[i]) || 0), 0) * 1000) / 1000, true) : null)] : []),
     ],
   }))).toBlob()
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = archivo; a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+  await guardarArchivo(blob, archivo)
 }
