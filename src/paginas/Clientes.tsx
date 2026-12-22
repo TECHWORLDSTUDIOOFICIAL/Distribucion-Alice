@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Pencil, Plus, Printer, UserPlus } from 'lucide-react'
-import { db, yo, type Cliente, type Ruta } from '../lib/db'
+import { db, puede, type Cliente, type Ruta } from '../lib/db'
 import { guardarCliente, sincronizar } from '../lib/sync'
 import { supabase } from '../lib/supabase'
 import { coincide, dia, DIAS, dinero, fecha, num } from '../lib/formato'
@@ -11,7 +11,7 @@ import { avisar, Buscar, Campo, PlacaEstado, Segmento, Tabla, useAccion, useConf
 import { BotonExportar, BotonImportar } from './Excel'
 
 export default function Clientes() {
-  const admin = yo.rol === 'admin'
+  const admin = puede('limites')
   const [ver, setVer] = useState<'clientes' | 'rutas'>('clientes'); const [q, setQ] = useState(''); const [ruta, setRuta] = useState('')
   const [edita, setEdita] = useState<Cliente | 'nuevo' | null>(null); const [er, setEr] = useState<Ruta | 'nueva' | null>(null); const [ficha, setFicha] = useState('')
   const d = useLiveQuery(async () => ({ c: await db.clientes.toArray(), r: await db.rutas.toArray(), v: await db.ventas.filter((v) => v.tipo === 'factura' && v.estado === 'emitida' && v.saldo !== 0).toArray() }))
@@ -21,7 +21,7 @@ export default function Clientes() {
   const l = d.c.filter((c) => (admin || c.activo) && (!ruta || c.ruta_id === ruta) && coincide(q, c.nombre, c.telefono, c.identificacion, c.direccion)).sort((a, b) => a.nombre.localeCompare(b.nombre))
   return <>
     <div className="cabeza"><h1>Clientes</h1><div className="fila envuelve">{admin && <Segmento nombre="Vista" v={ver} set={setVer} op={[['clientes', 'Clientes'], ['rutas', 'Rutas']]} />}
-      {ver === 'clientes' && <>{admin && <BotonImportar clase="clientes" />}<BotonExportar modulo="clientes" /></>}{ver === 'clientes' ? <button className="boton pri" onClick={() => setEdita('nuevo')}><UserPlus size={18} />Cliente nuevo</button> : <button className="boton pri" onClick={() => setEr('nueva')}><Plus size={18} />Ruta nueva</button>}</div></div>
+      {ver === 'clientes' && <>{admin && <BotonImportar clase="clientes" />}<BotonExportar modulo="clientes" /></>}{ver === 'clientes' ? (puede('clientes') || admin) && <button className="boton pri" onClick={() => setEdita('nuevo')}><UserPlus size={18} />Cliente nuevo</button> : <button className="boton pri" onClick={() => setEr('nueva')}><Plus size={18} />Ruta nueva</button>}</div></div>
     {ver === 'clientes' ? <>
       <div className="fila envuelve" style={{ marginBottom: 14 }}><Buscar q={q} set={setQ} t="Buscar cliente" />{d.r.length > 0 && <select className="ent" style={{ width: 'auto' }} aria-label="Ruta" value={ruta} onChange={(e) => setRuta(e.target.value)}><option value="">Todas las rutas</option>{d.r.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}</select>}</div>
       <Tabla filas={l} clave={(c) => c.id} abrir={(c) => setFicha(c.id)} vacio={d.c.length ? 'Ningún cliente coincide.' : 'Todavía no hay clientes.'} cols={[
@@ -40,8 +40,8 @@ function Ficha({ id, cerrar, editar }: { id: string; cerrar: () => void; editar:
   const d = useLiveQuery(async () => ({ c: await db.clientes.get(id), v: (await db.ventas.where('cliente_id').equals(id).toArray()).filter((v) => v.tipo === 'factura').sort((a, b) => b.fecha.localeCompare(a.fecha)) }), [id])
   if (!d?.c) return null
   const { c, v } = d; const abiertas = v.filter((x) => x.estado === 'emitida' && x.saldo > 0); const debe = abiertas.reduce((s, x) => s + x.saldo, 0)
-  return <Ventana titulo={c.nombre} cerrar={cerrar} pie={<><button className="boton" onClick={() => editar(c)}><Pencil size={17} />Editar</button>
-    <button className="boton" onClick={() => imprimir(docTabla(cfg, 'ESTADO DE CUENTA', `${c.nombre} · ${fecha(dia())}`, ['Factura', 'Vence', 'Saldo'], abiertas.map((x) => [x.numero, x.vence ? fecha(x.vence) : '', num(x.saldo)]), `Total: ${dinero(debe)}`), cfg)}><Printer size={17} />Estado de cuenta</button><Link className="boton pri" to={`/vender?cliente=${c.id}`}>Vender</Link></>}>
+  return <Ventana titulo={c.nombre} cerrar={cerrar} pie={<>{(puede('clientes') || puede('limites')) && <button className="boton" onClick={() => editar(c)}><Pencil size={17} />Editar</button>}
+    <button className="boton" onClick={() => imprimir(docTabla(cfg, 'ESTADO DE CUENTA', `${c.nombre} · ${fecha(dia())}`, ['Factura', 'Vence', 'Saldo'], abiertas.map((x) => [x.numero, x.vence ? fecha(x.vence) : '', num(x.saldo)]), `Total: ${dinero(debe)}`), cfg)}><Printer size={17} />Estado de cuenta</button>{(puede('facturar') || puede('preventa')) && <Link className="boton pri" to={`/vender?cliente=${c.id}`}>Vender</Link>}</>}>
     <div className="rejilla2 fija"><div><span className="suave chico">Debe</span><div className="fuerte num">{dinero(debe)}</div></div><div><span className="suave chico">Crédito disponible</span><div className="num">{dinero(Math.max(0, c.limite_credito - debe))}</div></div>
       <div><span className="suave chico">Teléfono</span><div>{c.telefono ? <a href={`tel:${c.telefono}`}>{c.telefono}</a> : '—'}</div></div><div><span className="suave chico">Dirección</span><div>{c.direccion || '—'}</div></div></div>
     <h2>Últimas facturas</h2>{v.length ? <div className="lista">{v.slice(0, 15).map((x) => <Link key={x.id} to={`/ventas?doc=${x.id}`}><span className="crece"><span className="fuerte num">{x.numero}</span><br /><span className="suave chico">{fecha(x.fecha)}</span></span><PlacaEstado v={x} /><b className="num">{dinero(x.total)}</b></Link>)}</div> : <Vacio>Sin compras registradas.</Vacio>}
@@ -49,7 +49,7 @@ function Ficha({ id, cerrar, editar }: { id: string; cerrar: () => void; editar:
 }
 
 export function EditarCliente({ cliente, cerrar, listo }: { cliente?: Cliente; cerrar: () => void; listo: (c: Cliente) => void }) {
-  const admin = yo.rol === 'admin'; const [ocupado, correr] = useAccion()
+  const admin = puede('limites'); const [ocupado, correr] = useAccion()
   const rutas = useLiveQuery(() => db.rutas.toArray(), [])
   if (!rutas) return null
   const enviar = (e: FormEvent<HTMLFormElement>) => {

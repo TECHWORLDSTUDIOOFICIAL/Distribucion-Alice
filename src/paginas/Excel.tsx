@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Download, FileSpreadsheet, FileUp, Upload } from 'lucide-react'
-import { db, yo } from '../lib/db'
+import { db, veTodo, puede } from '../lib/db'
 import { exportarModulo, fueraDelEquipo, PERIODOS, rango, type Modulo, type Periodo } from '../lib/informes'
 import { aplicar, plantilla, revisar, type Clase, type Revision } from '../lib/importar'
 import { dia, fecha } from '../lib/formato'
@@ -20,10 +20,11 @@ const CONTIENE: Record<Modulo, string> = {
 }
 export function BotonExportar({ modulo }: { modulo: Modulo }) {
   const [abierto, setAbierto] = useState(false)
+  if (!puede('exportar')) return null
   return <><button className="boton" onClick={() => setAbierto(true)}><FileSpreadsheet size={18} />Exportar</button>{abierto && <Exportar modulo={modulo} cerrar={() => setAbierto(false)} />}</>
 }
 function Exportar({ modulo, cerrar }: { modulo: Modulo; cerrar: () => void }) {
-  const admin = yo.rol === 'admin'; const [[de, a], setR] = useState(() => rango('mes')); const [ven, setVen] = useState(''); const [ocupado, correr] = useAccion()
+  const admin = veTodo(); const [[de, a], setR] = useState(() => rango('mes')); const [ven, setVen] = useState(''); const [ocupado, correr] = useAccion()
   const us = useLiveQuery(() => db.perfiles.toArray(), [], [])
   return <Ventana titulo="Exportar a Excel" cerrar={cerrar} pie={<><button className="boton" onClick={cerrar}>Cancelar</button><button className="boton pri" disabled={ocupado} onClick={() => correr(async () => { await exportarModulo(modulo, de, a, ven); cerrar() }, 'Excel descargado')}><Download size={18} />{ocupado ? 'Preparando…' : 'Descargar'}</button></>}>
     <ElegirPeriodo de={de} a={a} inicial="mes" set={(x, y) => setR([x, y])} />

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, Pencil, Plus } from 'lucide-react'
-import { db, yo, type Producto } from '../lib/db'
+import { db, puede, type Producto } from '../lib/db'
 import { sincronizar } from '../lib/sync'
 import { rpc, supabase } from '../lib/supabase'
 import { cant, coincide, dinero, fecha, hora } from '../lib/formato'
@@ -11,7 +11,7 @@ import { BotonExportar, BotonImportar } from './Excel'
 import { MOVIMIENTO } from '../lib/informes'
 
 export default function Inventario() {
-  const admin = yo.rol === 'admin'; const [par] = useSearchParams()
+  const admin = puede('inventario'), costos = puede('costos'); const [par] = useSearchParams()
   const [q, setQ] = useState(par.get('q') ?? ''); const [bajo, setBajo] = useState(false)
   const [edita, setEdita] = useState<Producto | 'nuevo' | null>(null); const [mueve, setMueve] = useState<Producto | null>(null)
   const d = useLiveQuery(async () => ({ p: await db.productos.toArray(), c: new Map((await db.costos.toArray()).map((x) => [x.producto_id, x.costo])) }))
@@ -21,12 +21,12 @@ export default function Inventario() {
   return <>
     <div className="cabeza"><h1>Inventario</h1><div className="fila envuelve">{admin && <BotonImportar clase="productos" />}<BotonExportar modulo="inventario" />{admin && <button className="boton pri" onClick={() => setEdita('nuevo')}><Plus size={18} />Producto nuevo</button>}</div></div>
     {admin && <div className="cifras"><div className="tarjeta cifra"><span className="suave">Productos activos</span><b>{act.length}</b><span className="suave chico">{act.filter((p) => p.stock <= p.stock_min).length} con existencia baja</span></div>
-      <div className="tarjeta cifra"><span className="suave">Valor al costo</span><b className="num">{dinero(act.reduce((s, p) => s + positivo(p) * (d.c.get(p.id) ?? 0), 0))}</b></div>
+      {costos && <div className="tarjeta cifra"><span className="suave">Valor al costo</span><b className="num">{dinero(act.reduce((s, p) => s + positivo(p) * (d.c.get(p.id) ?? 0), 0))}</b></div>}
       <div className="tarjeta cifra"><span className="suave">Valor a precio de venta</span><b className="num">{dinero(act.reduce((s, p) => s + positivo(p) * p.precio, 0))}</b></div></div>}
     <div className="fila envuelve" style={{ marginBottom: 14 }}><Buscar q={q} set={setQ} t="Buscar producto, código o categoría" /><button className="ficha" aria-pressed={bajo} onClick={() => setBajo(!bajo)}>Existencia baja</button></div>
     <Tabla filas={l} clave={(p) => p.id} abrir={admin ? setMueve : undefined} vacio={d.p.length ? 'Ningún producto coincide.' : <>Todavía no hay productos.{admin && <button className="boton" onClick={() => setEdita('nuevo')}>Agregar el primero</button>}</>} cols={[
       { t: 'Producto', v: (p) => <span><span className="fuerte">{p.nombre}</span>{!p.activo && <span className="placa" style={{ marginLeft: 8 }}>Inactivo</span>}<br /><span className="suave chico" style={{ fontWeight: 400 }}>{p.codigo}</span></span> }, { t: 'Categoría', v: (p) => p.categoria || '—' },
-      ...(admin ? [{ t: 'Costo', der: true, v: (p: Producto) => dinero(d.c.get(p.id) ?? 0) }] : []), { t: 'Precio', der: true, v: (p) => dinero(p.precio) },
+      ...(costos ? [{ t: 'Costo', der: true, v: (p: Producto) => dinero(d.c.get(p.id) ?? 0) }] : []), { t: 'Precio', der: true, v: (p) => dinero(p.precio) },
       { t: 'Existencia', der: true, v: (p) => <span className={`placa ${p.stock <= 0 ? 'rojo' : p.stock <= p.stock_min ? 'ambar' : 'verde'}`}>{cant(p.stock)} {p.unidad}</span> },
       ...(admin ? [{ t: 'Acciones', acc: true, v: (p: Producto) => <span className="fila"><button className="boton" onClick={(e) => { e.stopPropagation(); setMueve(p) }}><ArrowLeftRight size={16} />Mover</button><button className="icono" aria-label={`Editar ${p.nombre}`} onClick={(e) => { e.stopPropagation(); setEdita(p) }}><Pencil size={17} /></button></span> }] : [])]} />
     {edita && <EditarProducto p={edita === 'nuevo' ? undefined : edita} costo={edita === 'nuevo' ? 0 : d.c.get(edita.id) ?? 0} cats={[...new Set(d.p.map((x) => x.categoria).filter(Boolean))]} cerrar={() => setEdita(null)} />}
@@ -49,7 +49,7 @@ function EditarProducto({ p, costo, cats, cerrar }: { p?: Producto; costo: numbe
     <form id="f-prod" className="pila" onSubmit={enviar}>
       <Campo t="Nombre" name="nombre" required autoFocus defaultValue={p?.nombre} />
       <div className="rejilla2 fija"><Campo t="Código" name="codigo" required defaultValue={p?.codigo} /><Campo t="Categoría" name="categoria" list="cats" defaultValue={p?.categoria} /><datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
-        <Campo t="Costo" name="costo" type="number" min="0" step="0.01" defaultValue={p ? costo : ''} /><Campo t="Precio de venta" name="precio" type="number" min="0" step="0.01" required defaultValue={p?.precio} />
+        {puede('costos') && <Campo t="Costo" name="costo" type="number" min="0" step="0.01" defaultValue={p ? costo : ''} />}<Campo t="Precio de venta" name="precio" type="number" min="0" step="0.01" required defaultValue={p?.precio} />
         <Campo t="Unidad" name="unidad" required defaultValue={p?.unidad ?? 'Unidad'} /><Campo t="Existencia mínima" name="minimo" type="number" min="0" step="0.001" defaultValue={p?.stock_min ?? 0} />
         {!p && <Campo t="Existencia inicial" name="inicial" type="number" min="0" step="0.001" defaultValue={0} />}</div>
       <label className="fila"><input type="checkbox" name="grava" defaultChecked={p?.grava ?? true} />Cobra impuesto</label>

@@ -1,6 +1,6 @@
-import { db, yo, type Pago, type Perfil, type Venta } from './db'
+import { db, puede, veTodo, yo, type Pago, type Perfil, type Venta } from './db'
 import { supabase } from './supabase'
-import { COLS_PAGO, COLS_VENTA, DIAS_LOCALES, todo } from './sync'
+import { COLS_PAGO, COLS_VENTA, diasLocales, todo } from './sync'
 import { cant, dia, fecha, METODOS, r2, sumarDias } from './formato'
 import { exportar, type Celda, type Hoja } from './excel'
 
@@ -14,7 +14,7 @@ export function rango(p: Exclude<Periodo, 'otro'>): [string, string] {
   return [p === 'hoy' ? hoy : p === 'mes' ? `${hoy.slice(0, 8)}01` : `${hoy.slice(0, 5)}01-01`, hoy]
 }
 /** Lo anterior a este límite no está en el equipo: hay que pedirlo al servidor. */
-export const fueraDelEquipo = (de: string) => de < sumarDias(1 - DIAS_LOCALES[yo.rol])
+export const fueraDelEquipo = (de: string) => de < sumarDias(1 - diasLocales())
 
 const limites = (de: string, a: string) => [new Date(`${de}T00:00:00`).toISOString(), new Date(`${a}T23:59:59.999`).toISOString()] as const
 async function enLinea<T>(f: () => Promise<T>): Promise<T> {
@@ -70,7 +70,7 @@ const ESTADO = { pendiente: 'Por aprobar', aprobado: 'Aprobado', facturado: 'Fac
 const cond = (v: Venta) => (v.condicion === 'credito' ? 'Crédito' : 'Contado')
 
 export async function exportarModulo(modulo: Modulo, de: string, a: string, ven: string) {
-  const admin = yo.rol === 'admin'
+  const admin = veTodo(), costos = puede('costos')
   const [vs, pgs, us, cls, prods, rutas, costosL, locales] = await Promise.all([
     ventasDe(de, a), pagosDe(de, a), db.perfiles.toArray(), db.clientes.toArray(), db.productos.toArray(), db.rutas.toArray(), db.costos.toArray(), db.ventas.toArray()])
   const costo = new Map(costosL.map((c) => [c.producto_id, c.costo])), prod = new Map(prods.map((p) => [p.id, p])), cli = new Map(cls.map((c) => [c.id, c]))
@@ -92,8 +92,8 @@ export async function exportarModulo(modulo: Modulo, de: string, a: string, ven:
   const detalle = (hoja: string, l: Venta[]): Hoja => ({ hoja, titulos: ['Número', 'Fecha', 'Cliente', 'Vendedor', 'Código', 'Producto', 'Categoría', 'Unidad', 'Cantidad', 'Precio', 'Importe'], suma: [8, 10],
     filas: l.flatMap((v) => v.items.map((i) => [v.numero, f(v.fecha), v.cliente_nombre, nombre(v.vendedor_id), prod.get(i.producto_id)?.codigo ?? '', i.descripcion, prod.get(i.producto_id)?.categoria ?? '', i.unidad, i.cantidad, i.precio, i.total])) })
   const productos = porProducto(facturas), totalV = suma(facturas, (v) => v.total)
-  const hProductos: Hoja = { hoja: 'Por producto', titulos: ['Código', 'Producto', 'Categoría', 'Cantidad', 'Venta sin impuesto', ...(admin ? ['Costo actual', 'Costo total', 'Ganancia estimada', 'Margen %'] : [])], suma: admin ? [3, 4, 6, 7] : [3, 4],
-    filas: productos.map((g) => { const p = prod.get(g.id), c = costo.get(g.id) ?? 0, ct = r2(c * g.n); return [p?.codigo ?? '', g.nombre, p?.categoria ?? '', g.n, g.total, ...(admin ? [c, ct, r2(g.total - ct), g.total ? r2(((g.total - ct) / g.total) * 100) : 0] : [])] }) }
+  const hProductos: Hoja = { hoja: 'Por producto', titulos: ['Código', 'Producto', 'Categoría', 'Cantidad', 'Venta sin impuesto', ...(costos ? ['Costo actual', 'Costo total', 'Ganancia estimada', 'Margen %'] : [])], suma: costos ? [3, 4, 6, 7] : [3, 4],
+    filas: productos.map((g) => { const p = prod.get(g.id), c = costo.get(g.id) ?? 0, ct = r2(c * g.n); return [p?.codigo ?? '', g.nombre, p?.categoria ?? '', g.n, g.total, ...(costos ? [c, ct, r2(g.total - ct), g.total ? r2(((g.total - ct) / g.total) * 100) : 0] : [])] }) }
   const vendedores = us.map((u) => ({ u, l: facturas.filter((v) => v.vendedor_id === u.id) })).filter((x) => x.l.length)
   const contado = (l: Venta[]) => suma(l.filter((v) => v.condicion === 'contado'), (v) => v.total), credito = (l: Venta[]) => suma(l.filter((v) => v.condicion === 'credito'), (v) => v.total)
   const hVendedor: Hoja = { hoja: 'Por vendedor', titulos: ['Vendedor', 'Facturas', 'Contado', 'Crédito', 'Total'], suma: [1, 2, 3, 4], filas: vendedores.map(({ u, l }) => [u.nombre, l.length, contado(l), credito(l), suma(l, (v) => v.total)]) }
@@ -108,12 +108,12 @@ export async function exportarModulo(modulo: Modulo, de: string, a: string, ven:
   const hCaja: Hoja = { hoja: 'Cierre de caja', titulos: ['Usuario', 'Contado en efectivo', 'Abonos en efectivo', 'Efectivo a entregar', 'Transferencia', 'Tarjeta'], suma: [1, 2, 3, 4, 5], filas: caja.map((c) => [c.nombre, c.contado, c.abonos, c.efectivo, c.transferencia, c.tarjeta]) }
   const activos = prods.filter((p) => p.activo || p.stock !== 0).sort((x, y) => x.nombre.localeCompare(y.nombre))
   // Los primeros títulos son los mismos de la plantilla: este archivo se puede editar y volver a importar.
-  const hExist: Hoja = { hoja: 'Productos', titulos: [...(admin ? TITULOS_PRODUCTO : TITULOS_PRODUCTO.filter((t) => t !== 'Costo')), ...(admin ? ['Valor al costo', 'Valor a la venta'] : []), 'Situación'], suma: admin ? [9, 10] : [],
-    filas: activos.map((p) => { const c = costo.get(p.id) ?? 0, s = Math.max(0, p.stock); return [p.codigo, p.nombre, p.categoria, p.unidad, ...(admin ? [c] : []), p.precio, p.stock, p.stock_min, p.grava ? 'Sí' : 'No', ...(admin ? [r2(c * s), r2(p.precio * s)] : []), !p.activo ? 'Inactivo' : p.stock <= 0 ? 'Agotado' : p.stock <= p.stock_min ? 'Bajo' : 'Bien'] }) }
-  const hClientes: Hoja = { hoja: 'Clientes', titulos: [...TITULOS_CLIENTE, 'Debe hoy', 'Crédito disponible', 'Estado'], suma: [7], filas: cls.filter((c) => admin || c.activo).sort((x, y) => x.nombre.localeCompare(y.nombre)).map((c) => { const s = saldo.get(c.id) ?? 0; return [c.nombre, c.identificacion, c.telefono, c.direccion, ruta(c.ruta_id), c.limite_credito, c.dias_credito, s, Math.max(0, r2(c.limite_credito - s)), c.activo ? 'Activo' : 'Inactivo'] }) }
+  const hExist: Hoja = { hoja: 'Productos', titulos: [...(costos ? TITULOS_PRODUCTO : TITULOS_PRODUCTO.filter((t) => t !== 'Costo')), ...(costos ? ['Valor al costo', 'Valor a la venta'] : []), 'Situación'], suma: costos ? [9, 10] : [],
+    filas: activos.map((p) => { const c = costo.get(p.id) ?? 0, s = Math.max(0, p.stock); return [p.codigo, p.nombre, p.categoria, p.unidad, ...(costos ? [c] : []), p.precio, p.stock, p.stock_min, p.grava ? 'Sí' : 'No', ...(costos ? [r2(c * s), r2(p.precio * s)] : []), !p.activo ? 'Inactivo' : p.stock <= 0 ? 'Agotado' : p.stock <= p.stock_min ? 'Bajo' : 'Bien'] }) }
+  const hClientes: Hoja = { hoja: 'Clientes', titulos: [...TITULOS_CLIENTE, 'Debe hoy', 'Crédito disponible', 'Estado'], suma: [7], filas: cls.filter((c) => puede('limites') || c.activo).sort((x, y) => x.nombre.localeCompare(y.nombre)).map((c) => { const s = saldo.get(c.id) ?? 0; return [c.nombre, c.identificacion, c.telefono, c.direccion, ruta(c.ruta_id), c.limite_credito, c.dias_credito, s, Math.max(0, r2(c.limite_credito - s)), c.activo ? 'Activo' : 'Inactivo'] }) }
   const resumen = (extra: Celda[][]): Hoja => ({ hoja: 'Resumen', titulos: ['Concepto', 'Valor'], filas: [['Periodo', per], ['Generado', `${fecha(hoy)} ${h(new Date().toISOString())}`], ['Usuario', quien ? nombre(quien) : 'Todos'], ...extra] })
   const rVentas: Celda[][] = [['Facturas vigentes', cant(facturas.length)], ['Venta total', totalV], ['Contado', contado(facturas)], ['Crédito', credito(facturas)], ['Descuentos', suma(facturas, (v) => v.descuento)], ['Impuesto', suma(facturas, (v) => v.impuesto)], ['Promedio por factura', facturas.length ? r2(totalV / facturas.length) : 0], ['Facturas anuladas', cant(anuladas.length)],
-    ...(admin ? [['Ganancia estimada (con el costo actual)', r2(suma(productos, (g) => g.total) - suma(productos, (g) => (costo.get(g.id) ?? 0) * g.n))]] : [])]
+    ...(costos ? [['Ganancia estimada (con el costo actual)', r2(suma(productos, (g) => g.total) - suma(productos, (g) => (costo.get(g.id) ?? 0) * g.n))]] : [])]
   const rCobros: Celda[][] = [['Cobrado en abonos', suma(vigentes, (p) => p.monto)], ['Por cobrar hoy', suma(abiertas, (v) => v.saldo)], ['Vencido hoy', suma(abiertas.filter((v) => atraso(v) > 0), (v) => v.saldo)]]
   const hFact: Hoja = { hoja: 'Facturas', titulos: T_VENTA, suma: [10, 11, 12, 13, 14], filas: filasVenta(facturas) }, hAnul: Hoja = { hoja: 'Anuladas', titulos: T_VENTA, filas: filasVenta(anuladas) }
 
@@ -132,7 +132,7 @@ export async function exportarModulo(modulo: Modulo, de: string, a: string, ven:
     hojas = [hClientes, hCliente, { hoja: 'Sin compras', titulos: ['Cliente', 'Teléfono', 'Ruta', 'Dirección'], filas: cls.filter((c) => c.activo && !compraron.has(c.id)).map((c) => [c.nombre, c.telefono, ruta(c.ruta_id), c.direccion]) }, hCobrar]
   } else if (modulo === 'inventario') {
     hojas = [hExist, { hoja: 'Por reponer', titulos: ['Código', 'Producto', 'Existencia', 'Mínimo', 'Faltan'], filas: activos.filter((p) => p.activo && p.stock <= p.stock_min).map((p) => [p.codigo, p.nombre, p.stock, p.stock_min, Math.round((p.stock_min - p.stock) * 1000) / 1000]) }, hProductos]
-    if (admin) {
+    if (puede('inventario')) {
       type M = { fecha: string; tipo: string; cantidad: number; existencia: number; nota: string; producto_id: string; usuario_id: string; ventas: { numero: string } | null }
       const [i, z] = limites(de, a)
       const m = await todo<M>(() => supabase.from('movimientos').select('id,fecha,tipo,cantidad,existencia,nota,producto_id,usuario_id,ventas(numero)').gte('fecha', i).lte('fecha', z).order('id')).catch(() => { throw new Error('Los movimientos de inventario necesitan internet') })

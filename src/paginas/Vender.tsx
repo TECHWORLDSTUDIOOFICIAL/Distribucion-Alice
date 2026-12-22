@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CircleCheck, MessageCircle, Minus, Plus, Printer, ShoppingCart, Trash2, User, UserPlus, X, ChevronRight } from 'lucide-react'
-import { db, yo, type Cliente, type Condicion, type Metodo, type Producto, type Venta } from '../lib/db'
+import { db, puede, yo, type Cliente, type Condicion, type Metodo, type Producto, type Venta } from '../lib/db'
 import { crearVenta } from '../lib/sync'
 import { cant, coincide, dia, dinero, fecha, METODOS, r2, sumarDias, totales } from '../lib/formato'
 import { docVenta, imprimir, whatsapp } from '../lib/imprimir'
@@ -54,12 +54,14 @@ export default function Vender() {
   const desc = Number(b.descuento) || 0
   const maxDesc = admin ? 100 : cfg.descuento_max
   const t = totales(lineas.map((l) => ({ cantidad: l.n, precio: l.i.precio, grava: l.p.grava })), desc, cfg.impuesto_pct)
-  const factura = b.tipo === 'factura'
-  const credito = b.condicion === 'credito'
+  const tipo = b.pedido_id || !puede('preventa') ? 'factura' : puede('facturar') ? b.tipo : 'pedido'
+  const condicion = b.pedido_id || puede('credito') ? b.condicion : 'contado'
+  const factura = tipo === 'factura'
+  const credito = condicion === 'credito'
   const disponible = cliente ? r2(cliente.limite_credito - deuda) : 0
   const excede = credito && !!cliente && t.total > disponible
   // Al aprobar un pedido, el administrador autoriza ese monto aunque pase del límite.
-  const permitido = admin || !factura || (!!b.pedido_id && t.total <= b.autorizado)
+  const permitido = puede('limites') || !factura || (!!b.pedido_id && t.total <= b.autorizado)
   const sinStock = factura ? lineas.filter((l) => l.n > l.p.stock) : []
 
   const poner = (p: Producto, n: number) => setB((x) => {
@@ -75,16 +77,16 @@ export default function Vender() {
     : excede && !permitido ? 'El cliente no tiene crédito suficiente' : ''
   const emitir = () => correr(async () => {
     const v = await crearVenta({
-      tipo: b.tipo, cliente: cliente!, condicion: b.condicion, metodo: b.metodo, descuento_pct: desc, impuesto_pct: cfg.impuesto_pct, notas: b.notas.trim(), pedido_id: factura ? b.pedido_id : null,
+      tipo, cliente: cliente!, condicion, metodo: b.metodo, descuento_pct: desc, impuesto_pct: cfg.impuesto_pct, notas: b.notas.trim(), pedido_id: factura ? b.pedido_id : null,
       items: lineas.map(({ i, p, n }) => ({ producto_id: p.id, descripcion: p.nombre, unidad: p.unidad, cantidad: n, precio: i.precio, grava: p.grava })),
     })
     limpiar(); setHecha(v)
   })
 
   return <>
-    <div className="cabeza"><h1>{b.pedido_id ? 'Facturar pedido' : 'Nueva venta'}</h1>
+    <div className="cabeza"><h1>{b.pedido_id ? 'Facturar pedido' : factura ? 'Nueva venta' : 'Nuevo pedido'}</h1>
       {b.pedido_id ? <button className="boton" onClick={limpiar}><X size={17} />Cancelar</button>
-        : <Segmento nombre="Tipo de venta" v={b.tipo} set={(tipo) => cambiar({ tipo })} op={[['factura', 'Factura'], ['pedido', 'Preventa']]} />}</div>
+        : puede('facturar') && puede('preventa') && <Segmento nombre="Tipo de venta" v={b.tipo} set={(tipo) => cambiar({ tipo })} op={[['factura', 'Factura'], ['pedido', 'Preventa']]} />}</div>
     <div className="vender">
       <section>
         <Buscar q={q} set={setQ} t="Buscar producto o código" />
@@ -111,7 +113,7 @@ export default function Vender() {
             <b className="num" style={{ alignSelf: 'center' }}>{dinero(r2(n * i.precio))}</b>
           </div>))}</div> : <Vacio><ShoppingCart size={26} />Toque un producto para agregarlo.</Vacio>}
         {lineas.length > 0 && <>
-          <Segmento nombre="Condición" v={b.condicion} set={(condicion) => cambiar({ condicion })} op={[['contado', 'Contado'], ['credito', 'Crédito']]} />
+          {(b.pedido_id || puede('credito')) && <Segmento nombre="Condición" v={condicion} set={(condicion) => cambiar({ condicion })} op={[['contado', 'Contado'], ['credito', 'Crédito']]} />}
           {credito ? cliente && <div className={`nota ${excede ? 'malo' : 'info'}`}>Crédito disponible: <b>{dinero(disponible)}</b>. Vence el {fecha(sumarDias(cliente.dias_credito))}.{excede && (!factura ? ' Este pedido supera el límite; el administrador decidirá si lo aprueba.' : permitido ? ' Esta venta supera el límite; quedará marcada para revisión.' : ' Esta venta supera el límite.')}</div>
             : factura && <Segmento nombre="Forma de pago" v={b.metodo} set={(metodo) => cambiar({ metodo })} op={Object.entries(METODOS) as [Metodo, string][]} />}
           <div className={maxDesc > 0 ? 'rejilla2 fija' : ''}>{maxDesc > 0 && <Campo t="Descuento %" inputMode="decimal" value={b.descuento} placeholder="0" onChange={(e) => { const c = e.target.value.replace(',', '.'); if (/^\d*\.?\d{0,2}$/.test(c)) cambiar({ descuento: c }) }} />}
@@ -141,7 +143,7 @@ function ElegirCliente({ clientes, cerrar, elegir }: { clientes: Cliente[]; cerr
   const rutas = useLiveQuery(() => db.rutas.toArray(), [], [])
   const l = clientes.filter((c) => c.activo && (!ruta || c.ruta_id === ruta) && coincide(q, c.nombre, c.telefono, c.identificacion, c.direccion)).sort((a, b) => a.nombre.localeCompare(b.nombre))
   if (nuevo) return <EditarCliente cerrar={() => setNuevo(false)} listo={elegir} />
-  return <Ventana titulo="Elegir cliente" cerrar={cerrar} pie={<button className="boton" onClick={() => setNuevo(true)}><UserPlus size={18} />Cliente nuevo</button>}>
+  return <Ventana titulo="Elegir cliente" cerrar={cerrar} pie={puede('clientes') && <button className="boton" onClick={() => setNuevo(true)}><UserPlus size={18} />Cliente nuevo</button>}>
     <div className="fila envuelve"><Buscar q={q} set={setQ} t="Buscar cliente" />{rutas.some((r) => r.activo) && <select className="ent" style={{ width: 'auto' }} aria-label="Ruta" value={ruta} onChange={(e) => setRuta(e.target.value)}><option value="">Todas las rutas</option>{rutas.filter((r) => r.activo).map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}</select>}</div>
     {l.length ? <div className="lista">{l.slice(0, 80).map((c) => <button key={c.id} onClick={() => elegir(c)}><span className="crece"><span className="fuerte">{c.nombre}</span><br /><span className="suave chico">{[c.telefono, c.direccion].filter(Boolean).join(' · ') || 'Sin datos de contacto'}</span></span><ChevronRight size={18} /></button>)}</div>
       : <Vacio>{clientes.length ? 'Ningún cliente coincide.' : 'Todavía no hay clientes. Agregue el primero.'}</Vacio>}

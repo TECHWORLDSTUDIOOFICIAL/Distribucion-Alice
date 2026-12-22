@@ -71,3 +71,28 @@ select registrar_venta(current_setting('t.v')::jsonb || '{"id":"40000000-0000-00
 select pg_temp.ok((select alerta like '%atraso%' and alerta like '%Impuesto del producto%' and alerta like '%Precio menor%' from ventas where id='40000000-0000-0000-0000-000000000005'),'detecta precio, impuesto y fecha alterados');
 set role anon;
 select pg_temp.falla($$select * from clientes$$,'anónimo no lee');
+-- permisos por usuario y códigos (PIN)
+reset role;
+update producto_costos set costo=7 where producto_id='10000000-0000-0000-0000-000000000001'; -- la importación anterior lo dejó en 0
+insert into auth.users values ('00000000-0000-0000-0000-00000000000d');
+insert into perfiles(id,nombre,email,rol,permisos) values ('00000000-0000-0000-0000-00000000000d','Bodega','d@x','vendedor','{inventario}');
+select pg_temp.falla($$update perfiles set permisos='{todo}' where nombre='Bodega'$$,'permiso inexistente rechazado');
+set role authenticated; set request.uid='00000000-0000-0000-0000-00000000000d';
+select pg_temp.ok((select count(*)=0 from producto_costos),'sin permiso no ve costos');
+select guardar_producto('{"id":"10000000-0000-0000-0000-000000000001","codigo":"A1","nombre":"Arroz","precio":11,"costo":0}');
+select pg_temp.falla($$select anular_factura('40000000-0000-0000-0000-000000000001','x')$$,'sin permiso no anula');
+select pg_temp.falla($$select resolver_pedido('40000000-0000-0000-0000-000000000003',true)$$,'sin permiso no aprueba');
+select pg_temp.falla($$select importar_clientes('[]')$$,'sin permiso no importa clientes');
+select pg_temp.falla($$select guardar_cliente('{"id":"20000000-0000-0000-0000-000000000001","nombre":"X"}')$$,'sin permiso no edita clientes');
+select pg_temp.falla($$insert into rutas(nombre) values ('x')$$,'sin permiso no crea rutas');
+select pg_temp.falla($$update perfiles set permisos='{anular}'$$,'nadie se da permisos');
+select pg_temp.falla($$select srv_poner_pin('00000000-0000-0000-0000-00000000000a','9999')$$,'la app no cambia códigos directo');
+select pg_temp.falla($$select * from private.pines$$,'los códigos no se pueden leer');
+select registrar_dispositivo('30000000-0000-0000-0000-00000000000d');
+select registrar_venta(current_setting('t.v')::jsonb || '{"id":"40000000-0000-0000-0000-0000000000dd","dispositivo_id":"30000000-0000-0000-0000-00000000000d"}');
+select pg_temp.ok((select alerta like '%Facturado por un usuario sin ese permiso%' and alerta like '%Crédito dado%' from ventas where id='40000000-0000-0000-0000-0000000000dd'),'venta sin permiso queda marcada');
+reset role; set role service_role;
+select pg_temp.ok(srv_poner_pin('00000000-0000-0000-0000-00000000000d','4826')='','código válido');
+select pg_temp.ok(srv_poner_pin('00000000-0000-0000-0000-00000000000b','4826')<>'' and srv_poner_pin('00000000-0000-0000-0000-00000000000b','2345')<>'' and srv_poner_pin('00000000-0000-0000-0000-00000000000b','777777')<>'' and srv_poner_pin('00000000-0000-0000-0000-00000000000b','12a4')<>'','rechaza repetido, seguido, igual y letras');
+reset role;
+select pg_temp.ok((select costo=7 from producto_costos where producto_id='10000000-0000-0000-0000-000000000001'),'editar sin ver costos conserva el costo');

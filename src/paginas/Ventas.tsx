@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MessageCircle, Printer } from 'lucide-react'
-import { db, yo, type Pago, type Venta } from '../lib/db'
+import { db, puede, veTodo, yo, type Pago, type Venta } from '../lib/db'
 import { sincronizar } from '../lib/sync'
 import { rpc } from '../lib/supabase'
 import { cant, coincide, dia, dinero, fecha, hora, METODOS, sumarDias } from '../lib/formato'
@@ -25,7 +25,7 @@ export default function Ventas() {
     revisar: (v) => !!v.alerta && v.estado !== 'anulado', pendiente: (v) => v.estado === 'pendiente', aprobado: (v) => v.estado === 'aprobado', facturado: (v) => v.estado === 'facturado', anulado: (v) => v.estado === 'anulado',
   }
   const op = ver === 'factura' ? [['contado', 'Contado'], ['credito', 'Crédito'], ['vencida', 'Vencidas'], ['revisar', 'Por revisar'], ['anulado', 'Anuladas']] : [['pendiente', 'Por aprobar'], ['aprobado', 'Aprobados'], ['facturado', 'Facturados'], ['anulado', 'Anulados']]
-  const l = ventas.filter((v) => v.tipo === ver && (yo.rol === 'admin' || v.vendedor_id === yo.id || v.creado_por === yo.id) && dia(v.fecha) >= de && dia(v.fecha) <= a && (!est || pasa[est](v)) && coincide(q, v.numero, v.cliente_nombre))
+  const l = ventas.filter((v) => v.tipo === ver && (veTodo() || v.vendedor_id === yo.id || v.creado_por === yo.id) && dia(v.fecha) >= de && dia(v.fecha) <= a && (!est || pasa[est](v)) && coincide(q, v.numero, v.cliente_nombre))
   return <>
     <div className="cabeza"><h1>Ventas</h1><div className="fila envuelve"><BotonExportar modulo={ver === 'factura' ? 'ventas' : 'preventa'} /><Segmento nombre="Documentos" v={ver} set={(v) => { setEst(''); mover({ ver: v }) }} op={[['factura', 'Facturas'], ['pedido', 'Preventa']]} /></div></div>
     <div className="fila envuelve" style={{ marginBottom: 14 }}><Buscar q={q} set={setQ} t="Buscar número o cliente" />
@@ -41,7 +41,7 @@ export default function Ventas() {
 }
 
 export function Detalle({ id, cerrar }: { id: string; cerrar: () => void }) {
-  const cfg = useConfig(); const admin = yo.rol === 'admin'
+  const cfg = useConfig(); 
   const [ocupado, correr] = useAccion()
   const [anular, setAnular] = useState<null | 'venta' | Pago>(null); const [motivo, setMotivo] = useState(''); const [abonar, setAbonar] = useState(false)
   const d = useLiveQuery(async () => {
@@ -60,14 +60,14 @@ export function Detalle({ id, cerrar }: { id: string; cerrar: () => void }) {
     <p>{anular !== 'venta' ? `Se devolverán ${dinero(anular.monto)} al saldo de la factura.` : factura ? 'Los productos volverán al inventario y la factura quedará en cero. Si venía de un pedido, el pedido se podrá facturar de nuevo. No se puede deshacer.' : 'El pedido no se podrá facturar. No se puede deshacer.'}</p>
     {anular === 'venta' && <Campo t="Motivo" value={motivo} autoFocus onChange={(e) => setMotivo(e.target.value)} />}</Ventana>
   return <Ventana ancha titulo={`${factura ? 'Factura' : 'Pedido'} ${v.numero}`} cerrar={cerrar} pie={<>
-    {admin && !v.envio && (factura ? v.estado === 'emitida' : v.estado === 'pendiente' || v.estado === 'aprobado') && <button className="boton rojo" onClick={() => setAnular('venta')}>Anular</button>}
+    {puede(factura ? 'anular' : 'aprobar') && !v.envio && (factura ? v.estado === 'emitida' : v.estado === 'pendiente' || v.estado === 'aprobado') && <button className="boton rojo" onClick={() => setAnular('venta')}>Anular</button>}
     <button className="boton" onClick={() => whatsapp(v, cfg, c?.telefono)}><MessageCircle size={18} />WhatsApp</button>
     <button className="boton" onClick={() => imprimir(docVenta(v, cfg, nombre(v.vendedor_id), c), cfg)}><Printer size={18} />Imprimir</button>
-    {factura && v.estado === 'emitida' && v.saldo > 0 && <button className="boton pri" onClick={() => setAbonar(true)}>Registrar abono</button>}
-    {admin && !factura && v.estado === 'pendiente' && !v.envio && <button className="boton pri" disabled={ocupado} onClick={() => servidor('resolver_pedido', { p_id: v.id, p_aprobar: true }, 'Pedido aprobado')}>Aprobar</button>}
-    {!factura && v.estado === 'aprobado' && <Link className="boton pri" to={`/vender?pedido=${v.id}`}>Facturar</Link>}</>}>
+    {puede('cobrar') && factura && v.estado === 'emitida' && v.saldo > 0 && <button className="boton pri" onClick={() => setAbonar(true)}>Registrar abono</button>}
+    {puede('aprobar') && !factura && v.estado === 'pendiente' && !v.envio && <button className="boton pri" disabled={ocupado} onClick={() => servidor('resolver_pedido', { p_id: v.id, p_aprobar: true }, 'Pedido aprobado')}>Aprobar</button>}
+    {puede('facturar') && !factura && v.estado === 'aprobado' && <Link className="boton pri" to={`/vender?pedido=${v.id}`}>Facturar</Link>}</>}>
     <div className="fila envuelve"><PlacaEstado v={v} /><PlacaEnvio e={v.envio} /></div>
-    {v.alerta && <div className="nota malo fila entre envuelve"><span>{v.alerta}</span>{admin && <button className="boton" disabled={ocupado} onClick={() => servidor('marcar_revisada', { p_id: v.id }, 'Marcada como revisada')}>Ya la revisé</button>}</div>}
+    {v.alerta && <div className="nota malo fila entre envuelve"><span>{v.alerta}</span>{puede('anular') && <button className="boton" disabled={ocupado} onClick={() => servidor('marcar_revisada', { p_id: v.id }, 'Marcada como revisada')}>Ya la revisé</button>}</div>}
     {v.motivo_anulacion && <div className="nota malo">Motivo: {v.motivo_anulacion}</div>}
     <div className="rejilla2 fija"><div><span className="suave chico">Cliente</span><div className="fuerte">{v.cliente_nombre}</div></div><div><span className="suave chico">Vendedor</span><div>{nombre(v.vendedor_id)}</div></div>
       <div><span className="suave chico">Fecha</span><div>{fecha(v.fecha)} {hora(v.fecha)}</div></div><div><span className="suave chico">{v.condicion === 'credito' ? 'Vence' : 'Pago'}</span><div>{v.condicion === 'credito' ? (v.vence ? fecha(v.vence) : '') : METODOS[v.metodo]}</div></div></div>
@@ -78,7 +78,7 @@ export function Detalle({ id, cerrar }: { id: string; cerrar: () => void }) {
       {factura && v.condicion === 'credito' && v.estado === 'emitida' && <><span className="fuerte">Saldo</span><b className="num der">{dinero(v.saldo)}</b></>}</div>
     {v.notas && <div className="nota info">{v.notas}</div>}
     {pagos.length > 0 && <div><h2>Abonos</h2><div className="lista">{pagos.map((p) => <div key={p.id} className="fila entre" style={{ padding: '8px 0' }}><span className="crece" style={{ textDecoration: p.anulado ? 'line-through' : '' }}>{p.numero} · {fecha(p.fecha)}<br /><span className="suave chico">{METODOS[p.metodo]} · {nombre(p.creado_por)}</span></span><PlacaEnvio e={p.envio} /><b className="num">{dinero(p.monto)}</b>
-      <button className="icono" aria-label="Imprimir recibo" onClick={() => imprimir(docRecibo(p, v, cfg, nombre(p.creado_por), null), cfg)}><Printer size={17} /></button>{admin && !p.anulado && !p.envio && <button className="enlace chico" onClick={() => setAnular(p)}>Anular</button>}</div>)}</div></div>}
+      <button className="icono" aria-label="Imprimir recibo" onClick={() => imprimir(docRecibo(p, v, cfg, nombre(p.creado_por), null), cfg)}><Printer size={17} /></button>{puede('anular') && !p.anulado && !p.envio && <button className="enlace chico" onClick={() => setAnular(p)}>Anular</button>}</div>)}</div></div>}
     {abonar && <Abonar venta={v} cerrar={() => setAbonar(false)} />}
   </Ventana>
 }

@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ChevronRight, CircleAlert, Package, ShoppingCart } from 'lucide-react'
-import { db, yo } from '../lib/db'
+import { db, yo, puede, veTodo } from '../lib/db'
 import { cant, dia, dinero, fecha, sumarDias } from '../lib/formato'
 import { Barras, Vacio, vencida } from '../ui'
 
 export default function Inicio() {
-  const admin = yo.rol === 'admin'
+  const admin = veTodo(), vende = puede('facturar') || puede('preventa')
   const d = useLiveQuery(async () => {
     const [ventas, productos, clientes, rutas, pagos] = await Promise.all([db.ventas.toArray(), db.productos.toArray(), db.clientes.toArray(), db.rutas.toArray(), db.pagos.toArray()])
     return { ventas, productos, clientes, rutas, pagos }
@@ -31,7 +31,7 @@ export default function Inicio() {
 
   return <>
     <div className="cabeza"><div><h1>Hola, {yo.nombre.split(' ')[0]}</h1><p className="suave">{new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <Link className="boton pri" to="/vender"><ShoppingCart size={18} />Nueva venta</Link></div>
+      {vende && <Link className="boton pri" to="/vender"><ShoppingCart size={18} />Nueva venta</Link>}</div>
     <div className="cifras">
       <Link to="/ventas" className="tarjeta cifra"><span className="suave">Ventas de hoy</span><b className="num">{dinero(suma(deHoy))}</b><span className="suave chico">{deHoy.length} facturas</span></Link>
       <Link to="/reportes" className="tarjeta cifra"><span className="suave">Ventas del mes</span><b className="num">{dinero(suma(mias.filter((v) => dia(v.fecha).startsWith(mes))))}</b><span className="suave chico">Cobrado hoy en crédito: {dinero(cobradoHoy)}</span></Link>
@@ -41,15 +41,15 @@ export default function Inicio() {
     <div className="dos">
       <div className="pila">
         {rutasHoy.length > 0 && <section className="tarjeta"><div className="fila entre"><h2>Ruta de hoy: {rutasHoy.map((r) => r.nombre).join(', ')}</h2><span className="suave">{visitas.filter((c) => atendidos.has(c.id)).length} de {visitas.length}</span></div>
-          <div className="lista">{visitas.slice(0, 30).map((c) => <Link key={c.id} to={`/vender?cliente=${c.id}`}><span className="crece"><span className="fuerte">{c.nombre}</span><br /><span className="suave chico">{c.direccion || 'Sin dirección'}</span></span>
+          <div className="lista">{visitas.slice(0, 30).map((c) => <Link key={c.id} to={vende ? `/vender?cliente=${c.id}` : '/clientes'}><span className="crece"><span className="fuerte">{c.nombre}</span><br /><span className="suave chico">{c.direccion || 'Sin dirección'}</span></span>
             {atendidos.has(c.id) ? <span className="placa verde"><Check size={13} />Atendido</span> : <ChevronRight size={18} className="suave" />}</Link>)}</div></section>}
         <section className="tarjeta"><h2>Ventas de los últimos 14 días</h2><Barras datos={serie} valor={dinero} /></section>
       </div>
       <div className="pila">
-        {admin && alertas.length > 0 && <section className="tarjeta"><h2 className="fila"><CircleAlert size={18} color="var(--rojo)" />Facturas por revisar</h2>
+        {puede('anular') && alertas.length > 0 && <section className="tarjeta"><h2 className="fila"><CircleAlert size={18} color="var(--rojo)" />Facturas por revisar</h2>
           <div className="lista">{alertas.slice(0, 6).map((v) => <Link key={v.id} to={`/ventas?doc=${v.id}`}><span className="crece"><span className="fuerte">{v.numero}</span> · {v.cliente_nombre}<br /><span className="chico" style={{ color: 'var(--rojo)' }}>{v.alerta}</span></span><ChevronRight size={18} /></Link>)}</div></section>}
         <section className="tarjeta"><h2>Inventario bajo</h2>{bajos.length ? <div className="lista">{bajos.slice(0, 8).map((p) => <Link key={p.id} to={`/inventario?q=${encodeURIComponent(p.codigo)}`}><span className="crece">{p.nombre}</span>
-          <span className={`placa ${p.stock <= 0 ? 'rojo' : 'ambar'}`}>{cant(p.stock)} {p.unidad}</span></Link>)}</div> : <Vacio><Package size={26} />{d.productos.length ? 'Todos los productos están sobre su mínimo.' : 'Todavía no hay productos.'}{admin && !d.productos.length && <Link className="boton" to="/inventario">Agregar productos</Link>}</Vacio>}</section>
+          <span className={`placa ${p.stock <= 0 ? 'rojo' : 'ambar'}`}>{cant(p.stock)} {p.unidad}</span></Link>)}</div> : <Vacio><Package size={26} />{d.productos.length ? 'Todos los productos están sobre su mínimo.' : 'Todavía no hay productos.'}{puede('inventario') && !d.productos.length && <Link className="boton" to="/inventario">Agregar productos</Link>}</Vacio>}</section>
       </div>
     </div>
   </>

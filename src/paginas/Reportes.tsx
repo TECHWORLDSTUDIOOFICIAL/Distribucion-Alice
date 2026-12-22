@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Printer } from 'lucide-react'
-import { db, yo } from '../lib/db'
+import { db, yo, veTodo } from '../lib/db'
 import { cant, dia, dinero, fecha, num, r2, sumarDias } from '../lib/formato'
 import { docTabla, imprimir } from '../lib/imprimir'
 import { cierre, pagosDe, porCliente, porDia, porProducto, suma, ventasDe } from '../lib/informes'
@@ -9,7 +9,7 @@ import { Barras, Tabla, useConfig, Vacio } from '../ui'
 import { BotonExportar, ElegirPeriodo } from './Excel'
 
 export default function Reportes() {
-  const cfg = useConfig(); const admin = yo.rol === 'admin'
+  const cfg = useConfig(); const admin = veTodo()
   const [[de, a], setR] = useState([dia(), dia()]); const [ven, setVen] = useState(admin ? '' : yo.id)
   const d = useLiveQuery(async () => {
     try { const [v, p, u] = await Promise.all([ventasDe(de, a), pagosDe(de, a), db.perfiles.toArray()]); return { clave: de + a, v, p, u, error: '' } }

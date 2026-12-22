@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { db, yo, kv, abrir, type Venta, type Pago, type Cliente, type Item, type Metodo, type Condicion, type Perfil, type EnCola } from './db'
+import { db, yo, kv, abrir, puede, veTodo, type Venta, type Pago, type Cliente, type Item, type Metodo, type Condicion, type Perfil, type EnCola } from './db'
 import { supabase, SUPABASE_CLAVE, SUPABASE_URL } from './supabase'
+import { equipo, guardarPanel, type Persona } from './acceso'
 import { r2, sumarDias, totales } from './formato'
 import { Equipo, esNativo } from './nativo'
 
@@ -144,7 +145,7 @@ async function marcar(e: EnCola, envio?: 'error', mensaje?: string) {
 
 // ---------- Bajar ----------
 type Consulta = { range(a: number, b: number): PromiseLike<{ data: unknown[] | null; error: { message: string } | null; status: number }> }
-export const DIAS_LOCALES = { admin: 366, vendedor: 60 } as const
+export const diasLocales = (p: Perfil = yo) => (veTodo(p) ? 366 : 60)
 export async function todo<T>(q: () => Consulta): Promise<T[]> {
   const filas: T[] = []
   for (let i = 0; ; i += 1000) {
@@ -162,11 +163,12 @@ export const COLS_PAGO = 'id,numero,dispositivo_id,consecutivo,venta_id,cliente_
 export const COLS_VENTA = 'id,tipo,numero,dispositivo_id,consecutivo,vendedor_id,creado_por,cliente_id,cliente_nombre,condicion,metodo,subtotal,descuento_pct,descuento,impuesto_pct,impuesto,total,saldo,estado,fecha,vence,pedido_id,notas,alerta,motivo_anulacion,actualizado_en,items:venta_items(linea,producto_id,descripcion,unidad,cantidad,precio,grava,total)'
 
 async function bajar() {
-  const perfiles = await todo<Perfil>(() => supabase.from('perfiles').select('id,nombre,email,rol,activo').order('id'))
+  const perfiles = await todo<Perfil>(() => supabase.from('perfiles').select('id,nombre,email,rol,activo,permisos,con_pin').order('id'))
   const mio = perfiles.find((p) => p.id === yo.id)
   if (!mio?.activo) { poner({ aviso: 'bloqueado' }); return false }
-  const cambioRol = mio.rol !== yo.rol
+  const cambioRol = veTodo(mio) !== veTodo()
   abrir(mio)
+  if (equipo()) guardarPanel(perfiles.filter((p) => p.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)) as Persona[])
 
   if (!(await kv('serie'))) {
     let id = await kv<string>('dispositivo')
@@ -176,16 +178,15 @@ async function bajar() {
     await db.kv.put({ k: 'serie', v: data })
   }
 
-  const admin = mio.rol === 'admin'
   if (cambioRol) await db.kv.bulkDelete(['marca_ventas', 'marca_pagos'])
-  const inicio = new Date(Date.now() - DIAS_LOCALES[mio.rol] * 864e5).toISOString()
+  const inicio = new Date(Date.now() - diasLocales(mio) * 864e5).toISOString()
   const mv = await kv<string>('marca_ventas'), mp = await kv<string>('marca_pagos')
   const [config, rutas, clientes, productos, costos, ventas, pagos] = await Promise.all([
     todo(() => supabase.from('configuracion').select('*').order('id')),
     todo<never>(() => supabase.from('rutas').select('*').order('id')),
     todo<Cliente>(() => supabase.from('clientes').select('id,nombre,identificacion,telefono,direccion,ruta_id,limite_credito,dias_credito,activo').order('id')),
     todo<never>(() => supabase.from('productos').select('*').order('id')),
-    admin ? todo<never>(() => supabase.from('producto_costos').select('*').order('producto_id')) : [],
+    puede('costos') ? todo<never>(() => supabase.from('producto_costos').select('*').order('producto_id')) : [],
     todo<Venta & { actualizado_en: string }>(() => {
       const q = supabase.from('ventas').select(COLS_VENTA)
       return (mv ? q.gte('actualizado_en', mv) : q.or(`fecha.gte.${inicio},saldo.neq.0,estado.in.(pendiente,aprobado)`)).order('id')
@@ -237,7 +238,7 @@ async function copiarPendientes() {
   if (!esNativo || !db) return
   const cola = await db.cola.toArray()
   const s = sesion?.user.id === yo.id ? sesion : null
-  await Equipo.pendientes({ datos: cola.length ? JSON.stringify({ url: SUPABASE_URL, clave: SUPABASE_CLAVE, token: s?.access_token ?? '', vence: s?.expires_at ?? 0, cola: cola.map((e) => ({ funcion: FUNCION[e.tipo], datos: e.datos })) }) : '' })
+  await Equipo.pendientes({ usuario: yo.id, datos: cola.length ? JSON.stringify({ url: SUPABASE_URL, clave: SUPABASE_CLAVE, token: s?.access_token ?? '', vence: s?.expires_at ?? 0, cola: cola.map((e) => ({ funcion: FUNCION[e.tipo], datos: e.datos })) }) : '' })
 }
 
 // ---------- Ciclo ----------

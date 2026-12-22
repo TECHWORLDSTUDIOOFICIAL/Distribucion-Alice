@@ -184,3 +184,15 @@ input[type=date].ent{min-width:0}
 body{padding-top:var(--st)}.barra{top:var(--st)}body::before{content:"";position:fixed;inset:0 0 auto;height:var(--st);background:#fff;z-index:45}
 .velo{padding-top:max(20px,var(--st))}
 @media(max-width:860px){.carrito.abierto{padding-top:calc(14px + var(--st));padding-bottom:calc(28px + var(--sb))}.velo{padding-top:var(--st)}.ventana,.ventana.ancha{max-height:calc(94dvh - var(--st));padding-bottom:var(--sb)}}
+.entrada h1{font-size:1.25rem;text-align:center}.centro{text-align:center}.centrada{justify-content:center}
+.entrada .panel{max-width:620px}.personas{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,170px));justify-content:center;gap:12px}
+.persona{display:grid;justify-items:center;gap:4px;padding:18px 10px;border:1px solid var(--linea);border-radius:14px;background:var(--sup);align-content:start;min-width:0}
+.persona:hover{border-color:var(--azul);background:var(--azul-suave)}.persona .nombre{max-width:100%;overflow-wrap:anywhere;text-align:center}
+.inicial{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:1.25rem;font-weight:700;background:var(--azul-suave);color:var(--azul-osc);margin-bottom:6px}.inicial.admin{background:var(--azul);color:#fff}
+.teclado{display:grid;justify-items:center;gap:10px}.puntos{display:flex;gap:14px;padding:6px 0}.puntos i{width:15px;height:15px;border-radius:50%;border:2px solid var(--azul)}.puntos i.extra{opacity:.35}.puntos i.lleno{background:var(--azul);opacity:1}
+.teclado .error{min-height:1.4em;color:var(--rojo);text-align:center;font-weight:600}
+.teclas{display:grid;grid-template-columns:repeat(3,76px);gap:10px;touch-action:manipulation}.teclas button{height:60px;border-radius:14px;border:1px solid var(--linea);background:var(--sup);font-size:1.45rem;font-weight:600;display:grid;place-items:center;user-select:none}
+.teclas button:active{background:var(--azul-suave)}.teclas .ok{background:var(--azul);color:#fff;border-color:var(--azul)}
+.permisos{border:1px solid var(--linea);border-radius:12px;padding:8px 14px 12px;margin:0;display:grid;gap:4px;min-width:0}.permisos legend{font-weight:650;padding:0 6px}.permisos label{min-height:36px}
+@media(max-width:480px){.entrada{padding:14px}.entrada .tarjeta{padding:24px 18px}.personas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:560px){.teclado>svg{display:none}.teclas{grid-template-columns:repeat(6,minmax(0,64px));gap:8px}.teclas button{height:46px}}

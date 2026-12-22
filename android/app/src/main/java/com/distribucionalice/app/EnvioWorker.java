@@ -23,6 +23,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -41,15 +42,16 @@ public class EnvioWorker extends Worker {
 
     private static SharedPreferences caja(Context c) { return c.getSharedPreferences("envio", Context.MODE_PRIVATE); }
 
-    static void guardar(Context c, String datos) {
-        if (datos == null || datos.isEmpty()) {
-            caja(c).edit().remove("datos").apply();
-            WorkManager.getInstance(c).cancelUniqueWork(TRABAJO);
-        } else caja(c).edit().putString("datos", datos).apply();
+    /** Una copia por usuario: cambiar de persona no pierde lo pendiente de la anterior. */
+    static void guardar(Context c, String usuario, String datos) {
+        SharedPreferences.Editor e = caja(c).edit().remove("datos"); // "datos" era la copia única de la versión 1.1
+        if (datos == null || datos.isEmpty()) e.remove("datos_" + usuario); else e.putString("datos_" + usuario, datos);
+        e.apply();
+        if (caja(c).getAll().isEmpty()) WorkManager.getInstance(c).cancelUniqueWork(TRABAJO);
     }
 
     static void programar(Context c) {
-        if (!caja(c).contains("datos")) return;
+        if (caja(c).getAll().isEmpty()) return;
         OneTimeWorkRequest r = new OneTimeWorkRequest.Builder(EnvioWorker.class)
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(20, TimeUnit.SECONDS)
@@ -65,26 +67,46 @@ public class EnvioWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        String t = caja(getApplicationContext()).getString("datos", null);
-        if (t == null) return Result.success();
-        try {
-            JSONObject d = new JSONObject(t);
-            JSONArray cola = d.getJSONArray("cola");
-            boolean vencida = d.optLong("vence") * 1000 < System.currentTimeMillis() + 30000;
-            int faltan = cola.length();
-            for (int i = 0; i < cola.length() && !vencida && !isStopped(); i++) {
-                int e = enviar(d, cola.getJSONObject(i));
-                if (e == 401) { vencida = true; break; }
-                if (e == 408 || e == 429 || e >= 500) return Result.retry();
-                if (e < 300) faltan--; // los rechazos los muestra la app con su motivo
+        int faltan = 0;
+        boolean repetir = false;
+        for (Map.Entry<String, ?> x : caja(getApplicationContext()).getAll().entrySet()) {
+            if (isStopped()) return Result.success();
+            try {
+                faltan += enviarTodo(x.getKey(), new JSONObject((String) x.getValue()));
+            } catch (IOException e) {
+                repetir = true;
+            } catch (Exception e) {
+                faltan++; // copia ilegible: la app la vuelve a escribir al abrirse
             }
-            if (faltan > 0 && !isStopped()) avisar(faltan);
-            return Result.success();
-        } catch (IOException e) {
-            return Result.retry();
-        } catch (Exception e) {
-            return Result.failure();
         }
+        if (repetir) return Result.retry();
+        if (faltan > 0 && !isStopped()) avisar(faltan);
+        return Result.success();
+    }
+
+    /** Devuelve cuántos documentos quedaron sin aceptar. Lanza IOException si conviene reintentar. */
+    private int enviarTodo(String clave, JSONObject d) throws Exception {
+        JSONArray cola = d.getJSONArray("cola");
+        JSONArray quedan = new JSONArray();
+        if (d.optLong("vence") * 1000 < System.currentTimeMillis() + 30000) return cola.length();
+        boolean corte = false, ocupado = false;
+        for (int i = 0; i < cola.length(); i++) {
+            JSONObject doc = cola.getJSONObject(i);
+            if (corte || isStopped()) { quedan.put(doc); continue; }
+            int e;
+            try { e = enviar(d, doc); } catch (IOException x) { e = 503; }
+            if (e == 401) corte = true;
+            if (e == 408 || e == 429 || e >= 500) corte = ocupado = true;
+            if (e >= 300) quedan.put(doc); // los rechazos los muestra la app con su motivo
+        }
+        // Si la app se abrió mientras tanto, ella ya escribió una copia más nueva y manda esa.
+        if (!isStopped()) {
+            SharedPreferences.Editor ed = caja(getApplicationContext()).edit();
+            if (quedan.length() == 0) ed.remove(clave); else ed.putString(clave, d.put("cola", quedan).toString());
+            ed.commit();
+        }
+        if (ocupado) throw new IOException("Servidor ocupado");
+        return quedan.length();
     }
 
     private int enviar(JSONObject d, JSONObject e) throws Exception {

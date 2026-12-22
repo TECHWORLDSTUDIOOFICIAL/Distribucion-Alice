@@ -150,7 +150,7 @@ public class EquipoPlugin extends Plugin {
     /** Guarda una copia de lo pendiente para enviarlo en segundo plano, o la borra si ya no queda nada. */
     @PluginMethod
     public void pendientes(PluginCall call) {
-        EnvioWorker.guardar(getContext(), call.getString("datos", ""));
+        EnvioWorker.guardar(getContext(), call.getString("usuario", ""), call.getString("datos", ""));
         call.resolve();
     }
 

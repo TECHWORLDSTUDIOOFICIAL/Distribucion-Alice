@@ -22,6 +22,14 @@ Pruebas de la base en un Postgres local vacío:
 cat supabase/tests/stub.sql supabase/migrations/*.sql supabase/tests/prueba.sql | psql -v ON_ERROR_STOP=1
 ```
 
+## Usuarios y acceso
+
+1. El correo y la contraseña del administrador autorizan el equipo una sola vez (`usuarios` → `abrir`). En el equipo no queda la sesión del administrador, solo una llave de equipo que se puede revocar.
+2. En el panel cada persona elige su nombre y escribe su código de 4 a 6 números (`entrar`). El servidor lo revisa, limita los intentos y entrega una sesión propia de esa persona.
+3. Sin internet se compara con una huella del código guardada en el equipo, solo para quien ya entró antes ahí.
+
+Los permisos están en `perfiles.permisos` y los aplica la base de datos (`private.puede`). La lista y sus textos están en `PERMISOS` (`src/lib/db.ts`). Una venta o cobro hecho sin internet por alguien a quien ya se le quitó el permiso no se rechaza: queda marcado para revisión.
+
 ## Aplicación Android
 
 Es el mismo sistema dentro de un APK (Capacitor 8, Android 7 o superior). Lo propio de Android está en `android/app/src/main/java/com/distribucionalice/app/`:

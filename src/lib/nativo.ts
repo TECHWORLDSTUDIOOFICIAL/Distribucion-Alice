@@ -14,7 +14,7 @@ export const Equipo = registerPlugin<{
   imprimirBluetooth(o: { mac: string; datos: string }): Promise<void>
   imprimirSistema(o: { nombre: string; ancho: number; alto: number }): Promise<void>
   ajustesBluetooth(): Promise<void>
-  pendientes(o: { datos: string }): Promise<void>
+  pendientes(o: { usuario: string; datos: string }): Promise<void>
   permitirAvisos(): Promise<void>
 }>('Equipo')
 

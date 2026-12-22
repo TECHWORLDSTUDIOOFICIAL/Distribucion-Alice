@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CircleCheck, Printer } from 'lucide-react'
-import { db, yo, type Metodo, type Pago, type Venta } from '../lib/db'
+import { db, puede, veTodo, yo, type Metodo, type Pago, type Venta } from '../lib/db'
 import { crearPago } from '../lib/sync'
 import { coincide, dinero, fecha, hora, METODOS, r2 } from '../lib/formato'
 import { docRecibo, imprimir } from '../lib/imprimir'
@@ -19,7 +19,7 @@ export default function Cobros() {
   const l = abiertas.filter((v) => (!solo || vencida(v)) && coincide(q, v.cliente_nombre, v.numero)).sort((a, b) => (a.vence ?? '').localeCompare(b.vence ?? ''))
   const porId = new Map(d.v.map((v) => [v.id, v]))
   const nombre = (id: string) => d.u.find((x) => x.id === id)?.nombre ?? ''
-  const recibos = d.p.filter((p) => (yo.rol === 'admin' || p.creado_por === yo.id) && coincide(q, p.numero, porId.get(p.venta_id)?.cliente_nombre ?? ''))
+  const recibos = d.p.filter((p) => (veTodo() || p.creado_por === yo.id) && coincide(q, p.numero, porId.get(p.venta_id)?.cliente_nombre ?? ''))
   const suma = (x: Venta[]) => x.reduce((s, v) => s + v.saldo, 0)
   return <>
     <div className="cabeza"><h1>Cobros</h1><div className="fila envuelve"><BotonExportar modulo="cobros" /><Segmento nombre="Vista" v={ver} set={setVer} op={[['cobrar', 'Por cobrar'], ['recibos', 'Recibos']]} /></div></div>
@@ -29,7 +29,7 @@ export default function Cobros() {
     {ver === 'cobrar' ? <Tabla filas={l} clave={(v) => v.id} abrir={(v) => setDoc(v.id)} vacio="No hay facturas pendientes de cobro." cols={[
       { t: 'Cliente', v: (v) => <span className="fuerte">{v.cliente_nombre}</span> }, { t: 'Factura', v: (v) => <span className="num">{v.numero}</span> }, { t: 'Vence', v: (v) => <span className="num">{v.vence && fecha(v.vence)}</span> },
       { t: 'Estado', v: (v) => <span className="fila envuelve" style={{ gap: 5 }}><PlacaEstado v={v} /><PlacaEnvio e={v.envio} /></span> }, { t: 'Total', der: true, v: (v) => dinero(v.total) }, { t: 'Saldo', der: true, v: (v) => <b>{dinero(v.saldo)}</b> },
-      { t: 'Acción', acc: true, v: (v) => <button className="boton" onClick={(e) => { e.stopPropagation(); setAbono(v) }}>Abonar</button> }]} />
+      { t: 'Acción', acc: true, v: (v) => puede('cobrar') ? <button className="boton" onClick={(e) => { e.stopPropagation(); setAbono(v) }}>Abonar</button> : null }]} />
       : <Tabla filas={recibos} clave={(p) => p.id} vacio="Todavía no hay recibos." cols={[
         { t: 'Recibo', v: (p) => <span className="fuerte num" style={{ textDecoration: p.anulado ? 'line-through' : '' }}>{p.numero}</span> }, { t: 'Cliente', v: (p) => porId.get(p.venta_id)?.cliente_nombre }, { t: 'Factura', v: (p) => <span className="num">{porId.get(p.venta_id)?.numero}</span> },
         { t: 'Fecha', v: (p) => <span className="num">{fecha(p.fecha)} {hora(p.fecha)}</span> }, { t: 'Pago', v: (p) => METODOS[p.metodo] }, { t: 'Estado', v: (p) => p.anulado ? <span className="placa rojo">Anulado</span> : p.envio ? <PlacaEnvio e={p.envio} /> : <span className="placa verde">Recibido</span> }, { t: 'Monto', der: true, v: (p) => <b>{dinero(p.monto)}</b> },
