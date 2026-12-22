@@ -9,6 +9,7 @@ import { cant, coincide, dia, dinero, fecha, hora, METODOS, sumarDias } from '..
 import { docRecibo, docVenta, imprimir, whatsapp } from '../lib/imprimir'
 import { Buscar, Campo, PlacaEnvio, PlacaEstado, Segmento, Tabla, useAccion, useConfig, Vacio, vencida, Ventana } from '../ui'
 import { Abonar } from './Cobros'
+import { BotonExportar } from './Excel'
 
 export default function Ventas() {
   const [par, setPar] = useSearchParams()
@@ -26,7 +27,7 @@ export default function Ventas() {
   const op = ver === 'factura' ? [['contado', 'Contado'], ['credito', 'Crédito'], ['vencida', 'Vencidas'], ['revisar', 'Por revisar'], ['anulado', 'Anuladas']] : [['pendiente', 'Por aprobar'], ['aprobado', 'Aprobados'], ['facturado', 'Facturados'], ['anulado', 'Anulados']]
   const l = ventas.filter((v) => v.tipo === ver && (yo.rol === 'admin' || v.vendedor_id === yo.id || v.creado_por === yo.id) && dia(v.fecha) >= de && dia(v.fecha) <= a && (!est || pasa[est](v)) && coincide(q, v.numero, v.cliente_nombre))
   return <>
-    <div className="cabeza"><h1>Ventas</h1><Segmento nombre="Documentos" v={ver} set={(v) => { setEst(''); mover({ ver: v }) }} op={[['factura', 'Facturas'], ['pedido', 'Preventa']]} /></div>
+    <div className="cabeza"><h1>Ventas</h1><div className="fila envuelve"><BotonExportar modulo={ver === 'factura' ? 'ventas' : 'preventa'} /><Segmento nombre="Documentos" v={ver} set={(v) => { setEst(''); mover({ ver: v }) }} op={[['factura', 'Facturas'], ['pedido', 'Preventa']]} /></div></div>
     <div className="fila envuelve" style={{ marginBottom: 14 }}><Buscar q={q} set={setQ} t="Buscar número o cliente" />
       <select className="ent" style={{ width: 'auto' }} aria-label="Estado" value={est} onChange={(e) => setEst(e.target.value)}><option value="">Todos los estados</option>{op.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       <div className="fila"><input className="ent" type="date" aria-label="Desde" value={de} max={a} onChange={(e) => e.target.value && setDe(e.target.value)} /><input className="ent" type="date" aria-label="Hasta" value={a} min={de} onChange={(e) => e.target.value && setA(e.target.value)} /></div></div>
@@ -56,12 +57,12 @@ export function Detalle({ id, cerrar }: { id: string; cerrar: () => void }) {
   const factura = v.tipo === 'factura'
   if (anular) return <Ventana titulo={anular === 'venta' ? `Anular ${v.numero}` : `Anular recibo ${anular.numero}`} cerrar={() => setAnular(null)} pie={<><button className="boton" onClick={() => setAnular(null)}>Volver</button>
     <button className="boton rojo" disabled={ocupado || (anular === 'venta' && !motivo.trim())} onClick={() => anular === 'venta' ? servidor(factura ? 'anular_factura' : 'resolver_pedido', factura ? { p_id: v.id, p_motivo: motivo } : { p_id: v.id, p_aprobar: false, p_motivo: motivo }, 'Documento anulado') : servidor('anular_pago', { p_id: anular.id }, 'Recibo anulado')}>Anular</button></>}>
-    <p>{anular !== 'venta' ? `Se devolverán ${dinero(anular.monto)} al saldo de la factura.` : factura ? 'Los productos volverán al inventario y la factura quedará en cero. No se puede deshacer.' : 'El pedido no se podrá facturar. No se puede deshacer.'}</p>
+    <p>{anular !== 'venta' ? `Se devolverán ${dinero(anular.monto)} al saldo de la factura.` : factura ? 'Los productos volverán al inventario y la factura quedará en cero. Si venía de un pedido, el pedido se podrá facturar de nuevo. No se puede deshacer.' : 'El pedido no se podrá facturar. No se puede deshacer.'}</p>
     {anular === 'venta' && <Campo t="Motivo" value={motivo} autoFocus onChange={(e) => setMotivo(e.target.value)} />}</Ventana>
   return <Ventana ancha titulo={`${factura ? 'Factura' : 'Pedido'} ${v.numero}`} cerrar={cerrar} pie={<>
     {admin && !v.envio && (factura ? v.estado === 'emitida' : v.estado === 'pendiente' || v.estado === 'aprobado') && <button className="boton rojo" onClick={() => setAnular('venta')}>Anular</button>}
     <button className="boton" onClick={() => whatsapp(v, cfg, c?.telefono)}><MessageCircle size={18} />WhatsApp</button>
-    <button className="boton" onClick={() => imprimir(docVenta(v, cfg, nombre(v.vendedor_id), c), cfg.papel)}><Printer size={18} />Imprimir</button>
+    <button className="boton" onClick={() => imprimir(docVenta(v, cfg, nombre(v.vendedor_id), c), cfg)}><Printer size={18} />Imprimir</button>
     {factura && v.estado === 'emitida' && v.saldo > 0 && <button className="boton pri" onClick={() => setAbonar(true)}>Registrar abono</button>}
     {admin && !factura && v.estado === 'pendiente' && !v.envio && <button className="boton pri" disabled={ocupado} onClick={() => servidor('resolver_pedido', { p_id: v.id, p_aprobar: true }, 'Pedido aprobado')}>Aprobar</button>}
     {!factura && v.estado === 'aprobado' && <Link className="boton pri" to={`/vender?pedido=${v.id}`}>Facturar</Link>}</>}>
@@ -77,7 +78,7 @@ export function Detalle({ id, cerrar }: { id: string; cerrar: () => void }) {
       {factura && v.condicion === 'credito' && v.estado === 'emitida' && <><span className="fuerte">Saldo</span><b className="num der">{dinero(v.saldo)}</b></>}</div>
     {v.notas && <div className="nota info">{v.notas}</div>}
     {pagos.length > 0 && <div><h2>Abonos</h2><div className="lista">{pagos.map((p) => <div key={p.id} className="fila entre" style={{ padding: '8px 0' }}><span className="crece" style={{ textDecoration: p.anulado ? 'line-through' : '' }}>{p.numero} · {fecha(p.fecha)}<br /><span className="suave chico">{METODOS[p.metodo]} · {nombre(p.creado_por)}</span></span><PlacaEnvio e={p.envio} /><b className="num">{dinero(p.monto)}</b>
-      <button className="icono" aria-label="Imprimir recibo" onClick={() => imprimir(docRecibo(p, v, cfg, nombre(p.creado_por), null), cfg.papel)}><Printer size={17} /></button>{admin && !p.anulado && !p.envio && <button className="enlace chico" onClick={() => setAnular(p)}>Anular</button>}</div>)}</div></div>}
+      <button className="icono" aria-label="Imprimir recibo" onClick={() => imprimir(docRecibo(p, v, cfg, nombre(p.creado_por), null), cfg)}><Printer size={17} /></button>{admin && !p.anulado && !p.envio && <button className="enlace chico" onClick={() => setAnular(p)}>Anular</button>}</div>)}</div></div>}
     {abonar && <Abonar venta={v} cerrar={() => setAbonar(false)} />}
   </Ventana>
 }

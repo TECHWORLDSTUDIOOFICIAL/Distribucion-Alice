@@ -7,6 +7,7 @@ import { coincide, dinero, fecha, hora, METODOS, r2 } from '../lib/formato'
 import { docRecibo, imprimir } from '../lib/imprimir'
 import { Buscar, Campo, PlacaEnvio, PlacaEstado, Segmento, Tabla, useAccion, useConfig, vencida, Ventana } from '../ui'
 import { Detalle } from './Ventas'
+import { BotonExportar } from './Excel'
 
 export default function Cobros() {
   const cfg = useConfig()
@@ -21,7 +22,7 @@ export default function Cobros() {
   const recibos = d.p.filter((p) => (yo.rol === 'admin' || p.creado_por === yo.id) && coincide(q, p.numero, porId.get(p.venta_id)?.cliente_nombre ?? ''))
   const suma = (x: Venta[]) => x.reduce((s, v) => s + v.saldo, 0)
   return <>
-    <div className="cabeza"><h1>Cobros</h1><Segmento nombre="Vista" v={ver} set={setVer} op={[['cobrar', 'Por cobrar'], ['recibos', 'Recibos']]} /></div>
+    <div className="cabeza"><h1>Cobros</h1><div className="fila envuelve"><BotonExportar modulo="cobros" /><Segmento nombre="Vista" v={ver} set={setVer} op={[['cobrar', 'Por cobrar'], ['recibos', 'Recibos']]} /></div></div>
     {ver === 'cobrar' && <div className="cifras"><div className="tarjeta cifra"><span className="suave">Total por cobrar</span><b className="num">{dinero(suma(abiertas))}</b><span className="suave chico">{abiertas.length} facturas</span></div>
       <div className="tarjeta cifra"><span className="suave">Vencido</span><b className="num">{dinero(suma(abiertas.filter(vencida)))}</b><span className="suave chico">{abiertas.filter(vencida).length} facturas</span></div></div>}
     <div className="fila envuelve" style={{ marginBottom: 14 }}><Buscar q={q} set={setQ} t="Buscar cliente o número" />{ver === 'cobrar' && <button className="ficha" aria-pressed={solo} onClick={() => setSolo(!solo)}>Solo vencidas</button>}</div>
@@ -32,7 +33,7 @@ export default function Cobros() {
       : <Tabla filas={recibos} clave={(p) => p.id} vacio="Todavía no hay recibos." cols={[
         { t: 'Recibo', v: (p) => <span className="fuerte num" style={{ textDecoration: p.anulado ? 'line-through' : '' }}>{p.numero}</span> }, { t: 'Cliente', v: (p) => porId.get(p.venta_id)?.cliente_nombre }, { t: 'Factura', v: (p) => <span className="num">{porId.get(p.venta_id)?.numero}</span> },
         { t: 'Fecha', v: (p) => <span className="num">{fecha(p.fecha)} {hora(p.fecha)}</span> }, { t: 'Pago', v: (p) => METODOS[p.metodo] }, { t: 'Estado', v: (p) => p.anulado ? <span className="placa rojo">Anulado</span> : p.envio ? <PlacaEnvio e={p.envio} /> : <span className="placa verde">Recibido</span> }, { t: 'Monto', der: true, v: (p) => <b>{dinero(p.monto)}</b> },
-        { t: 'Imprimir', acc: true, v: (p) => <button className="boton" aria-label={`Imprimir ${p.numero}`} onClick={() => imprimir(docRecibo(p, porId.get(p.venta_id), cfg, nombre(p.creado_por), null), cfg.papel)}><Printer size={17} /></button> }]} />}
+        { t: 'Imprimir', acc: true, v: (p) => <button className="boton" aria-label={`Imprimir ${p.numero}`} onClick={() => imprimir(docRecibo(p, porId.get(p.venta_id), cfg, nombre(p.creado_por), null), cfg)}><Printer size={17} /></button> }]} />}
     {abono && <Abonar venta={abono} cerrar={() => setAbono(null)} />}
     {doc && <Detalle id={doc} cerrar={() => setDoc('')} />}
   </>
@@ -44,7 +45,7 @@ export function Abonar({ venta, cerrar }: { venta: Venta; cerrar: () => void }) 
   const [saldo] = useState(venta.saldo)
   const [monto, setMonto] = useState(''); const [metodo, setMetodo] = useState<Metodo>('efectivo'); const [nota, setNota] = useState(''); const [hecho, setHecho] = useState<Pago | null>(null)
   const n = Number(monto) || 0
-  if (hecho) return <Ventana titulo="Abono registrado" cerrar={cerrar} pie={<><button className="boton" onClick={() => imprimir(docRecibo(hecho, venta, cfg, yo.nombre, r2(saldo - hecho.monto)), cfg.papel)}><Printer size={18} />Imprimir</button><button className="boton pri" onClick={cerrar}>Listo</button></>}>
+  if (hecho) return <Ventana titulo="Abono registrado" cerrar={cerrar} pie={<><button className="boton" onClick={() => imprimir(docRecibo(hecho, venta, cfg, yo.nombre, r2(saldo - hecho.monto)), cfg)}><Printer size={18} />Imprimir</button><button className="boton pri" onClick={cerrar}>Listo</button></>}>
     <div className="vacio" style={{ padding: 8, color: 'inherit' }}><CircleCheck size={52} color="var(--verde)" /><h2>{hecho.numero}</h2><b className="num" style={{ fontSize: '1.9rem' }}>{dinero(hecho.monto)}</b><span className="suave">Saldo restante: {dinero(r2(saldo - hecho.monto))}</span></div></Ventana>
   return <Ventana titulo={`Abono a ${venta.numero}`} cerrar={cerrar} pie={<><button className="boton" onClick={cerrar}>Cancelar</button><button className="boton pri" disabled={ocupado || n <= 0 || n > saldo} onClick={() => correr(async () => setHecho(await crearPago(venta, n, metodo, nota.trim())))}>Registrar</button></>}>
     <div className="fila entre"><span className="fuerte">{venta.cliente_nombre}</span><span>Saldo: <b className="num">{dinero(saldo)}</b></span></div>

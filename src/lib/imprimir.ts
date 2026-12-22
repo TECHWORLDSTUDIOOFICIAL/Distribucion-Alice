@@ -1,35 +1,57 @@
 import type { Config, Pago, Venta, Cliente } from './db'
-import { cant, dinero, fecha, hora, num, METODOS } from './formato'
+import { cant, dinero, fecha, hora, num, METODOS, r2 } from './formato'
 
 const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** Imprime en el tamaño configurado. El alto del ticket se mide para no gastar papel de más. */
-export function imprimir(html: string, papel: Config['papel']) {
+// ---------- Impresora de ESTE equipo ----------
+export interface Impresora { modelo: string; papel: number; util: number; izq: number; letra: 'chica' | 'normal' | 'grande'; logo: boolean }
+/** [clave, nombre, ancho del rollo en mm, ancho útil en mm]. El cabezal siempre imprime menos que el rollo. */
+export const MODELOS: readonly (readonly [string, string, number, number])[] = [
+  ['58', '57 / 58 mm (portátil Bluetooth)', 58, 48], ['70', '69.5 / 70 mm', 70, 57], ['76', '75 / 76 mm (matricial)', 76, 63], ['80', '79.5 / 80 mm (la más común)', 80, 72],
+  ['84', '82.5 / 83 / 84 mm', 84, 72], ['112', '110 / 112 mm', 112, 104], ['carta', 'Hoja carta', 216, 190], ['a4', 'Hoja A4', 210, 185], ['otra', 'Otra medida', 80, 72],
+]
+export const deModelo = (m: string): Impresora => { const x = MODELOS.find((y) => y[0] === m) ?? MODELOS[3]; return { modelo: x[0], papel: x[2], util: x[3], izq: r2((x[2] - x[3]) / 2), letra: 'normal', logo: true } }
+const CLAVE = 'alice.impresora'
+export function impresora(cfg: Config): Impresora {
+  try { const g = JSON.parse(localStorage.getItem(CLAVE) ?? 'null'); if (g?.util > 0) return { ...deModelo(g.modelo), ...g } } catch { /* se usa la general */ }
+  return deModelo(cfg.papel)
+}
+export const guardarImpresora = (i: Impresora) => localStorage.setItem(CLAVE, JSON.stringify(i))
+export const esHoja = (i: Impresora) => i.modelo === 'carta' || i.modelo === 'a4'
+
+/** Imprime con la medida de este equipo. El alto del ticket se mide para no gastar papel de más. */
+export function imprimir(html: string, cfg: Config, imp = impresora(cfg)) {
   const caja = document.getElementById('impresion')!
-  const carta = papel === 'carta'
-  const ancho = carta ? 190 : papel === '58' ? 48 : 72
+  const hoja = esHoja(imp)
+  const letra = (hoja ? 12 : imp.util <= 50 ? 10.5 : imp.util <= 60 ? 11 : imp.util <= 80 ? 12 : 14) * { chica: 0.88, normal: 1, grande: 1.18 }[imp.letra]
   caja.innerHTML = `<style>
-    .doc{width:${ancho}mm;font:${carta ? '12px' : papel === '58' ? '10px' : '12px'}/1.4 Arial,sans-serif;color:#000;${carta ? 'margin:0 auto' : ''}}
-    .doc h1{font-size:1.35em;margin:0;letter-spacing:0}.doc .c{text-align:center}.doc img{width:${carta ? '55mm' : '75%'};${carta ? '' : 'filter:grayscale(1) contrast(1.6)'}}
+    .doc{box-sizing:border-box;width:${imp.util}mm;margin-left:${imp.izq}mm;font:${letra}px/1.35 Arial,Helvetica,sans-serif;color:#000;overflow-wrap:anywhere;padding:${hoja ? '12mm 0' : '2mm 0 6mm'}}
+    .doc h1{font-size:1.3em;margin:0;letter-spacing:0}.doc .c{text-align:center}.doc img{width:${hoja ? '55mm' : '75%'};${hoja ? '' : 'filter:grayscale(1) contrast(1.6)'}}
     .doc table{width:100%;border-collapse:collapse;margin:2mm 0}.doc td,.doc th{padding:.6mm 0;vertical-align:top;text-align:left;font-size:1em}
-    .doc .d{text-align:right;white-space:nowrap;padding-left:2mm}.doc hr{border:0;border-top:1px dashed #000;margin:2mm 0}
+    .doc .d{text-align:right;white-space:nowrap;overflow-wrap:normal;padding-left:2mm}.doc hr{border:0;border-top:1px dashed #000;margin:2mm 0}.doc tr{break-inside:avoid}
     .doc .t td{font-size:1.25em;font-weight:700}.doc .x{border:2px solid #000;text-align:center;font-weight:700;padding:1mm;margin:2mm 0}
     .doc .firma{margin-top:12mm;border-top:1px solid #000;text-align:center;padding-top:1mm}
   </style><div class="doc">${html}</div>`
+  if (!imp.logo) caja.querySelectorAll('img').forEach((x) => x.remove())
   // Medición fuera de pantalla; después vuelve a quedar oculto salvo al imprimir.
   caja.style.cssText = 'display:block;position:absolute;left:-9999px;top:0'
   const lanzar = () => {
-    const mm = Math.ceil(caja.querySelector<HTMLElement>('.doc')!.offsetHeight * 0.2646) + 12
+    const mm = Math.ceil(caja.querySelector<HTMLElement>('.doc')!.offsetHeight * 0.26459) + 4
     caja.style.cssText = ''
-    const st = document.createElement('style')
-    st.textContent = `@page{size:${carta ? 'letter' : `${papel}mm ${Math.max(mm, 60)}mm`};margin:${carta ? '12mm' : '3mm'}}`
-    document.head.append(st)
-    addEventListener('afterprint', () => st.remove(), { once: true })
+    // La medida se reemplaza en la próxima impresión y no al terminar: Android avisa "terminado" antes de dibujar la página.
+    let st = document.getElementById('medida')
+    if (!st) { st = document.createElement('style'); st.id = 'medida'; document.head.append(st) }
+    st.textContent = `@page{size:${hoja ? (imp.modelo === 'a4' ? 'A4' : 'letter') : `${imp.papel}mm ${Math.max(mm, 50)}mm`};margin:0}`
     window.print()
   }
   const img = caja.querySelector('img')
-  if (img && !img.complete) { img.onload = lanzar; img.onerror = lanzar } else lanzar()
+  if (img && !img.complete) { img.onload = lanzar; img.onerror = () => { img.remove(); lanzar() } } else lanzar()
 }
+
+/** Regla y muestra para ajustar el ancho y el margen de cualquier impresora. */
+export const docPrueba = (i: Impresora) => `<div class="c"><img src="./logo.png" alt=""><h1>PÁGINA DE PRUEBA</h1>Papel ${cant(i.papel)} mm · útil ${cant(i.util)} mm · margen ${cant(i.izq)} mm</div>
+  <div style="border:1px solid #000;height:7mm;margin:2mm 0;display:flex">${Array.from({ length: Math.floor(i.util / 10) }, (_, n) => `<span style="box-sizing:border-box;width:10mm;border-right:1px solid #000;text-align:right;padding-right:.5mm;font-size:.8em">${n + 1}</span>`).join('')}</div>
+  <div>Deben verse completos los dos bordes del recuadro. Cada marca mide 1 cm.</div><hr><table><tr><td colspan="2">Arroz 5 lb áéíóúñ ¿¡</td></tr><tr><td>&nbsp;12 Unidad × 1,125.00</td><td class="d">13,500.00</td></tr><tr class="t"><td>TOTAL</td><td class="d">${e(dinero(13500))}</td></tr></table>`
 
 const encabezado = (c: Config) => `<div class="c"><img src="./logo.png" alt=""><br>${c.empresa !== 'Distribución Alice' ? `<b>${e(c.empresa)}</b><br>` : ''}
   ${[c.identificacion, c.direccion, c.telefono && `Tel. ${c.telefono}`].filter(Boolean).map(e).join('<br>')}</div><hr>`

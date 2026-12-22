@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { House, ShoppingCart, FileText, HandCoins, Users, Package, Truck, ChartColumn, Settings, Menu, RefreshCw, CloudOff, CloudCheck, CloudUpload, LogOut, UserCog } from 'lucide-react'
+import { House, ShoppingCart, FileText, HandCoins, Users, Package, Truck, ChartColumn, Settings, Menu, RefreshCw, CloudOff, CloudCheck, CloudUpload, LogOut, UserCog, Printer } from 'lucide-react'
 import { abrir, db, olvidarPerfil, perfilGuardado, type Perfil } from './lib/db'
 import { iniciarSync, sincronizar, useSync } from './lib/sync'
 import { supabase } from './lib/supabase'
@@ -19,6 +19,7 @@ import Carga from './paginas/Carga'
 import Reportes from './paginas/Reportes'
 import { Ajustes, Usuarios } from './paginas/Administrar'
 import Pendientes from './paginas/Pendientes'
+import Impresora from './paginas/Impresora'
 
 const guardado = perfilGuardado()
 if (guardado) abrir(guardado)
@@ -28,12 +29,12 @@ export default function App() {
   const { needRefresh: [nueva], updateServiceWorker } = useRegisterSW()
   return <>
     {nueva && <div className="aviso">Hay una versión nueva del sistema.<button className="boton" onClick={() => updateServiceWorker(true)}>Actualizar</button></div>}
-    {perfil ? <Marco key={perfil.id} salir={() => setPerfil(null)} /> : <Entrar listo={(p) => { abrir(p); setPerfil(p) }} />}
+    {perfil ? <Marco key={perfil.id} /> : <Entrar listo={(p) => { abrir(p); setPerfil(p) }} />}
     <Tostadas />
   </>
 }
 
-function Marco({ salir }: { salir: () => void }) {
+function Marco() {
   useEffect(iniciarSync, [])
   useConfig()
   const s = useSync()
@@ -46,15 +47,17 @@ function Marco({ salir }: { salir: () => void }) {
   const conError = cola.filter((c) => c.error).length
 
   const cerrar = async () => {
-    await supabase.auth.signOut({ scope: 'local' })
-    olvidarPerfil(); salir()
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    // Sin internet signOut no borra la sesión guardada; y recargar corta cualquier envío que siga en curso.
+    Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k))
+    olvidarPerfil(); location.hash = ''; location.reload()
   }
   const paginas = [
     { a: '/', t: 'Inicio', i: House }, { a: '/vender', t: 'Vender', i: ShoppingCart },
     { a: '/ventas', t: 'Ventas', i: FileText, n: admin ? porAprobar : 0 }, { a: '/cobros', t: 'Cobros', i: HandCoins },
     { a: '/clientes', t: 'Clientes', i: Users }, { a: '/inventario', t: 'Inventario', i: Package },
     ...(admin ? [{ a: '/carga', t: 'Carga de ruta', i: Truck }] : []),
-    { a: '/reportes', t: admin ? 'Reportes' : 'Cierre y reportes', i: ChartColumn },
+    { a: '/reportes', t: admin ? 'Reportes' : 'Cierre y reportes', i: ChartColumn }, { a: '/impresora', t: 'Impresora', i: Printer },
     ...(admin ? [{ a: '/usuarios', t: 'Usuarios', i: UserCog }, { a: '/ajustes', t: 'Ajustes', i: Settings }] : []),
   ]
   const enlace = (p: (typeof paginas)[number]) => (
@@ -86,7 +89,7 @@ function Marco({ salir }: { salir: () => void }) {
             <Routes>
               <Route path="/" element={<Inicio />} /><Route path="/vender" element={<Vender />} /><Route path="/ventas" element={<Ventas />} />
               <Route path="/cobros" element={<Cobros />} /><Route path="/clientes" element={<Clientes />} /><Route path="/inventario" element={<Inventario />} />
-              <Route path="/reportes" element={<Reportes />} /><Route path="/pendientes" element={<Pendientes />} />
+              <Route path="/reportes" element={<Reportes />} /><Route path="/pendientes" element={<Pendientes />} /><Route path="/impresora" element={<Impresora />} />
               {admin && <><Route path="/carga" element={<Carga />} /><Route path="/usuarios" element={<Usuarios />} /><Route path="/ajustes" element={<Ajustes />} /></>}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

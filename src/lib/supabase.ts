@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 
 // Clave publicable: es segura en el navegador, los permisos los impone la base de datos (RLS).
 export const supabase = createClient(
-  'https://duxllxkrtwxujvwzqbqr.supabase.co',
+  import.meta.env.VITE_SUPABASE_URL ?? 'https://duxllxkrtwxujvwzqbqr.supabase.co', // la variable solo se usa en pruebas
   'sb_publishable_e1a3uv_I3X3BEHsR5HNTtw_zyIWDBFG',
 )
 

@@ -35,7 +35,7 @@ export default function Vender() {
     const pid = par.get('pedido'), cid = par.get('cliente')
     if (!pid && !cid) return
     setPar({}, { replace: true })
-    if (cid) { cambiar({ cliente_id: cid }); return }
+    if (cid) { setB((x) => (x.pedido_id ? { ...vacio, cliente_id: cid } : { ...x, cliente_id: cid })); return }
     void db.ventas.get(pid!).then((p) => {
       if (!p || p.estado !== 'aprobado') { avisar('Este pedido no está aprobado', true); return }
       setB({ tipo: 'factura', cliente_id: p.cliente_id, condicion: p.condicion, metodo: p.metodo, descuento: p.descuento_pct ? String(p.descuento_pct) : '', notas: p.notas, pedido_id: p.id, autorizado: p.total,
@@ -50,7 +50,7 @@ export default function Vender() {
   const visibles = activos.filter((p) => (!cat || p.categoria === cat) && coincide(q, p.nombre, p.codigo, p.categoria))
   const cliente = clientes.find((c) => c.id === b.cliente_id)
   // Un renglón cuyo producto aún no se cargó no debe contarse a medias.
-  const lineas = b.items.flatMap((i) => { const p = porId.get(i.producto_id); return p ? [{ i, p, n: Number(i.cantidad) || 0 }] : [] })
+  const lineas = b.items.flatMap((i) => { const p = porId.get(i.producto_id); return p ? [{ i: b.pedido_id ? i : { ...i, precio: p.precio }, o: i, p, n: Number(i.cantidad) || 0 }] : [] }) // sin pedido, siempre el precio vigente
   const desc = Number(b.descuento) || 0
   const maxDesc = admin ? 100 : cfg.descuento_max
   const t = totales(lineas.map((l) => ({ cantidad: l.n, precio: l.i.precio, grava: l.p.grava })), desc, cfg.impuesto_pct)
@@ -65,12 +65,12 @@ export default function Vender() {
   const poner = (p: Producto, n: number) => setB((x) => {
     const e = x.items.find((i) => i.producto_id === p.id)
     if (!e) return { ...x, items: [...x.items, { producto_id: p.id, cantidad: String(n), precio: p.precio }] }
-    const c = r2((Number(e.cantidad) || 0) + n)
+    const c = Math.round(((Number(e.cantidad) || 0) + n) * 1000) / 1000
     return { ...x, items: c <= 0 ? x.items.filter((i) => i !== e) : x.items.map((i) => (i === e ? { ...i, cantidad: String(c) } : i)) }
   })
   const limpiar = () => { setB({ ...vacio, tipo: b.tipo }); setAbierto(false) }
 
-  const problema = !cliente ? 'Elija un cliente' : !lineas.length ? 'Agregue productos' : lineas.length < b.items.length ? 'Hay productos que ya no existen'
+  const problema = !cliente ? 'Elija un cliente' : !cliente.activo ? 'Este cliente está inactivo' : !lineas.length ? 'Agregue productos' : lineas.length < b.items.length ? 'Hay productos que ya no existen'
     : lineas.some((l) => !(l.n > 0)) ? 'Revise las cantidades' : desc < 0 || desc > maxDesc ? `El descuento máximo es ${maxDesc}%`
     : excede && !permitido ? 'El cliente no tiene crédito suficiente' : ''
   const emitir = () => correr(async () => {
@@ -95,18 +95,18 @@ export default function Vender() {
             {en && <span className="globo">{cant(Number(en.cantidad) || 0)}</span>}
             <span><span className="fuerte">{p.nombre}</span><br /><span className="suave chico">{p.codigo}</span></span>
             <span><b className="num">{dinero(p.precio)}</b><br /><span className="chico" style={{ color: p.stock <= 0 ? 'var(--rojo)' : 'var(--tinta2)' }}>{p.stock <= 0 ? 'Sin existencia' : `${cant(p.stock)} ${p.unidad}`}</span></span></button>
-        })}</div> : <Vacio>{activos.length ? 'Ningún producto coincide con la búsqueda.' : 'Todavía no hay productos en el inventario.'}</Vacio>}
+        })}{visibles.length > 120 && <p className="suave chico">Hay {visibles.length - 120} productos más. Use el buscador.</p>}</div> : <Vacio>{activos.length ? 'Ningún producto coincide con la búsqueda.' : 'Todavía no hay productos en el inventario.'}</Vacio>}
       </section>
 
       <aside className={`tarjeta carrito ${abierto ? 'abierto' : ''}`} aria-label="Detalle de la venta">
         <div className="fila entre soloMovil"><h2>{factura ? 'Factura' : 'Preventa'}</h2><button className="icono" onClick={() => setAbierto(false)} aria-label="Volver al catálogo"><X size={22} /></button></div>
-        <button className={`elegir ${cliente ? '' : 'falta'}`} onClick={() => setEligiendo(true)}><User size={20} /><span className="crece">
+        <button className={`elegir ${cliente ? '' : 'falta'}`} disabled={!!b.pedido_id} onClick={() => setEligiendo(true)}><User size={20} /><span className="crece">
           {cliente ? <><span className="fuerte">{cliente.nombre}</span><br /><span className="suave chico">{deuda > 0 ? `Debe ${dinero(deuda)}` : cliente.direccion || 'Sin deuda'}</span></> : <span className="fuerte">Elegir cliente</span>}</span><ChevronRight size={18} /></button>
-        {lineas.length ? <div>{lineas.map(({ i, p, n }) => (
+        {lineas.length ? <div>{lineas.map(({ i, o, p, n }) => (
           <div className="renglon" key={p.id}>
-            <span className="fuerte">{p.nombre}</span><button className="icono" style={{ width: 30, height: 30, justifySelf: 'end' }} aria-label={`Quitar ${p.nombre}`} onClick={() => cambiar({ items: b.items.filter((x) => x !== i) })}><Trash2 size={17} /></button>
+            <span className="fuerte">{p.nombre}</span><button className="icono" style={{ width: 30, height: 30, justifySelf: 'end' }} aria-label={`Quitar ${p.nombre}`} onClick={() => cambiar({ items: b.items.filter((x) => x !== o) })}><Trash2 size={17} /></button>
             <div className="fila"><div className="pasos"><button className="icono" aria-label="Menos" onClick={() => poner(p, -1)}><Minus size={16} /></button>
-              <input aria-label={`Cantidad de ${p.nombre}`} inputMode="decimal" value={i.cantidad} onFocus={(e) => e.target.select()} onChange={(e) => { const c = e.target.value.replace(',', '.'); if (/^\d*\.?\d{0,3}$/.test(c)) cambiar({ items: b.items.map((x) => (x === i ? { ...x, cantidad: c } : x)) }) }} />
+              <input aria-label={`Cantidad de ${p.nombre}`} inputMode="decimal" value={i.cantidad} onFocus={(e) => e.target.select()} onChange={(e) => { const c = e.target.value.replace(',', '.'); if (/^\d*\.?\d{0,3}$/.test(c)) cambiar({ items: b.items.map((x) => (x === o ? { ...x, cantidad: c } : x)) }) }} />
               <button className="icono" aria-label="Más" onClick={() => poner(p, 1)}><Plus size={16} /></button></div><span className="suave chico num">× {dinero(i.precio)}</span></div>
             <b className="num" style={{ alignSelf: 'center' }}>{dinero(r2(n * i.precio))}</b>
           </div>))}</div> : <Vacio><ShoppingCart size={26} />Toque un producto para agregarlo.</Vacio>}
@@ -130,7 +130,7 @@ export default function Vender() {
     {eligiendo && <ElegirCliente clientes={clientes} cerrar={() => setEligiendo(false)} elegir={(c) => { cambiar({ cliente_id: c.id }); setEligiendo(false) }} />}
     {hecha && <Ventana titulo={hecha.tipo === 'factura' ? 'Factura emitida' : 'Pedido guardado'} cerrar={() => setHecha(null)} pie={<><button className="boton" onClick={() => ir(`/ventas?doc=${hecha.id}`)}>Ver detalle</button><button className="boton pri" onClick={() => setHecha(null)}>Nueva venta</button></>}>
       <div className="vacio" style={{ padding: 8, color: 'inherit' }}><CircleCheck size={52} color="var(--verde)" /><h2>{hecha.numero}</h2><b className="num" style={{ fontSize: '1.9rem' }}>{dinero(hecha.total)}</b><span className="suave">{hecha.cliente_nombre} · {hecha.condicion === 'credito' ? 'Crédito' : 'Contado'} · {fecha(dia(hecha.fecha))}</span></div>
-      <div className="rejilla2 fija"><button className="boton" onClick={() => imprimir(docVenta(hecha, cfg, yo.nombre, clientes.find((c) => c.id === hecha.cliente_id)), cfg.papel)}><Printer size={18} />Imprimir</button>
+      <div className="rejilla2 fija"><button className="boton" onClick={() => imprimir(docVenta(hecha, cfg, yo.nombre, clientes.find((c) => c.id === hecha.cliente_id)), cfg)}><Printer size={18} />Imprimir</button>
         <button className="boton" onClick={() => whatsapp(hecha, cfg, clientes.find((c) => c.id === hecha.cliente_id)?.telefono)}><MessageCircle size={18} />WhatsApp</button></div>
     </Ventana>}
   </>

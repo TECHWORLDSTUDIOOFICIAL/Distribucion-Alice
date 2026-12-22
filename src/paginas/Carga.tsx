@@ -17,7 +17,7 @@ export default function Carga() {
   const l = [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre))
   return <>
     <div className="cabeza"><div><h1>Carga de ruta</h1><p className="suave">Productos que deben salir para entregar los pedidos aprobados</p></div>
-      <button className="boton pri" disabled={!l.length} onClick={() => imprimir(docTabla(cfg, 'HOJA DE CARGA', `${fecha(dia())} · ${pedidos.length} pedidos`, ['Producto', 'Cantidad'], l.map((x) => [x.nombre, `${cant(x.n)} ${x.unidad}`]), 'Pedidos: ' + pedidos.map((p) => p.numero).join(', ')), cfg.papel)}><Printer size={18} />Imprimir hoja</button></div>
+      <button className="boton pri" disabled={!l.length} onClick={() => imprimir(docTabla(cfg, 'HOJA DE CARGA', `${fecha(dia())} · ${pedidos.length} pedidos`, ['Producto', 'Cantidad'], l.map((x) => [x.nombre, `${cant(x.n)} ${x.unidad}`]), 'Pedidos: ' + pedidos.map((p) => p.numero).join(', ')), cfg)}><Printer size={18} />Imprimir hoja</button></div>
     <div className="fila envuelve" style={{ marginBottom: 14 }}><select className="ent" style={{ width: 'auto' }} aria-label="Vendedor" value={ven} onChange={(e) => setVen(e.target.value)}><option value="">Todos los vendedores</option>{d.u.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select>
       <select className="ent" style={{ width: 'auto' }} aria-label="Ruta" value={ruta} onChange={(e) => setRuta(e.target.value)}><option value="">Todas las rutas</option>{d.r.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}</select></div>
     <div className="dos">

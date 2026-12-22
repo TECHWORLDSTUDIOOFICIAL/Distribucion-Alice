@@ -8,13 +8,11 @@ let moneda = 'C$'
 export const usarMoneda = (m: string) => { moneda = m }
 
 /** Redondeo a centavos igual al de la base de datos (evita errores como 1.005 → 1.00). */
-export const r2 = (n: number) => (Math.sign(n) * Math.round(Number((Math.abs(n) * 100).toFixed(4)))) / 100
+export const r2 = (n: number) => (Math.sign(n) * Math.round(Number((Math.abs(n) * 100).toFixed(6)))) / 100
 
 export const num = (n: number, d = 2) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
 export const cant = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 3 })
 export const dinero = (n: number) => `${n < 0 ? '-' : ''}${moneda} ${num(Math.abs(n))}`
-export const dineroCorto = (n: number) =>
-  Math.abs(n) >= 1e6 ? `${cant(Math.round(n / 1e4) / 100)}M` : Math.abs(n) >= 1e4 ? `${cant(Math.round(n / 100) / 10)}K` : cant(Math.round(n))
 
 /** Día en hora local, AAAA-MM-DD. */
 export const dia = (f: Date | string = new Date()) => {

@@ -7,6 +7,8 @@ import { sincronizar } from '../lib/sync'
 import { rpc, supabase } from '../lib/supabase'
 import { cant, coincide, dinero, fecha, hora } from '../lib/formato'
 import { Buscar, Campo, Segmento, Tabla, useAccion, Vacio, Ventana } from '../ui'
+import { BotonExportar, BotonImportar } from './Excel'
+import { MOVIMIENTO } from '../lib/informes'
 
 export default function Inventario() {
   const admin = yo.rol === 'admin'; const [par] = useSearchParams()
@@ -17,7 +19,7 @@ export default function Inventario() {
   const act = d.p.filter((p) => p.activo); const l = d.p.filter((p) => (admin || p.activo) && (!bajo || (p.activo && p.stock <= p.stock_min)) && coincide(q, p.nombre, p.codigo, p.categoria)).sort((a, b) => a.nombre.localeCompare(b.nombre))
   const positivo = (p: Producto) => Math.max(0, p.stock)
   return <>
-    <div className="cabeza"><h1>Inventario</h1>{admin && <button className="boton pri" onClick={() => setEdita('nuevo')}><Plus size={18} />Producto nuevo</button>}</div>
+    <div className="cabeza"><h1>Inventario</h1><div className="fila envuelve">{admin && <BotonImportar clase="productos" />}<BotonExportar modulo="inventario" />{admin && <button className="boton pri" onClick={() => setEdita('nuevo')}><Plus size={18} />Producto nuevo</button>}</div></div>
     {admin && <div className="cifras"><div className="tarjeta cifra"><span className="suave">Productos activos</span><b>{act.length}</b><span className="suave chico">{act.filter((p) => p.stock <= p.stock_min).length} con existencia baja</span></div>
       <div className="tarjeta cifra"><span className="suave">Valor al costo</span><b className="num">{dinero(act.reduce((s, p) => s + positivo(p) * (d.c.get(p.id) ?? 0), 0))}</b></div>
       <div className="tarjeta cifra"><span className="suave">Valor a precio de venta</span><b className="num">{dinero(act.reduce((s, p) => s + positivo(p) * p.precio, 0))}</b></div></div>}
@@ -56,7 +58,6 @@ function EditarProducto({ p, costo, cats, cerrar }: { p?: Producto; costo: numbe
 }
 
 interface Mov { id: number; tipo: string; cantidad: number; existencia: number; nota: string; fecha: string; ventas: { numero: string } | null }
-const NOMBRE: Record<string, string> = { entrada: 'Entrada', salida: 'Salida', conteo: 'Conteo físico', venta: 'Venta', anulacion: 'Anulación' }
 function Mover({ p, cerrar }: { p: Producto; cerrar: () => void }) {
   const [ocupado, correr] = useAccion(); const [tipo, setTipo] = useState<'entrada' | 'salida' | 'conteo'>('entrada'); const [c, setC] = useState(''); const [nota, setNota] = useState('')
   const [movs, setMovs] = useState<Mov[] | null>(null)
@@ -67,6 +68,6 @@ function Mover({ p, cerrar }: { p: Producto; cerrar: () => void }) {
     <Segmento nombre="Movimiento" v={tipo} set={setTipo} op={[['entrada', 'Entrada'], ['salida', 'Salida'], ['conteo', 'Conteo']]} />
     <Campo t={tipo === 'conteo' ? 'Cantidad contada' : 'Cantidad'} type="number" min="0" step="0.001" autoFocus value={c} onChange={(e) => setC(e.target.value)} ayuda={`Hay ${cant(p.stock)} ${p.unidad}${vale ? ` · quedará en ${cant(queda)}` : ''}`} />
     <Campo t="Motivo" value={nota} placeholder={tipo === 'entrada' ? 'Compra a proveedor' : tipo === 'salida' ? 'Producto dañado' : 'Conteo mensual'} onChange={(e) => setNota(e.target.value)} />
-    <h2>Movimientos recientes</h2>{movs?.length ? <div>{movs.map((m) => <div key={m.id} className="fila entre" style={{ padding: '8px 0', borderBottom: '1px solid var(--linea)' }}><span className="crece">{NOMBRE[m.tipo]} {m.ventas?.numero}<br /><span className="suave chico">{fecha(m.fecha)} {hora(m.fecha)}{m.nota && ` · ${m.nota}`}</span></span><b className="num">{m.cantidad > 0 ? '+' : ''}{cant(m.cantidad)}</b><span className="suave num" style={{ width: 64, textAlign: 'right' }}>{cant(m.existencia)}</span></div>)}</div> : <Vacio>{movs ? 'Sin movimientos.' : 'El historial se ve con internet.'}</Vacio>}
+    <h2>Movimientos recientes</h2>{movs?.length ? <div>{movs.map((m) => <div key={m.id} className="fila entre" style={{ padding: '8px 0', borderBottom: '1px solid var(--linea)' }}><span className="crece">{MOVIMIENTO[m.tipo]} {m.ventas?.numero}<br /><span className="suave chico">{fecha(m.fecha)} {hora(m.fecha)}{m.nota && ` · ${m.nota}`}</span></span><b className="num">{m.cantidad > 0 ? '+' : ''}{cant(m.cantidad)}</b><span className="suave num" style={{ width: 64, textAlign: 'right' }}>{cant(m.existencia)}</span></div>)}</div> : <Vacio>{movs ? 'Sin movimientos.' : 'El historial se ve con internet.'}</Vacio>}
   </Ventana>
 }

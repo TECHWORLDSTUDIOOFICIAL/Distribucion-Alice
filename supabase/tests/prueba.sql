@@ -20,7 +20,7 @@ select pg_temp.falla($$select usar_codigo_setup('x')$$,'código de setup cerrado
 select pg_temp.falla($$select private.mover('10000000-0000-0000-0000-000000000001',5,'entrada',null,'','00000000-0000-0000-0000-00000000000b')$$,'mover es interno');
 select guardar_cliente('{"id":"20000000-0000-0000-0000-000000000001","nombre":"Pulpería","limite_credito":999999}');
 select pg_temp.ok((select limite_credito=100 from clientes),'vendedor no sube límite de crédito');
-select set_config('t.v','{"id":"40000000-0000-0000-0000-000000000001","tipo":"factura","condicion":"credito","dispositivo_id":"30000000-0000-0000-0000-00000000000b","consecutivo":1,"cliente_id":"20000000-0000-0000-0000-000000000001","fecha":"2026-12-01T10:00:00Z","total":31.05,"items":[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":3,"precio":10.35,"grava":true}]}',false);
+select set_config('t.v','{"id":"40000000-0000-0000-0000-000000000001","tipo":"factura","condicion":"credito","dispositivo_id":"30000000-0000-0000-0000-00000000000b","consecutivo":1,"cliente_id":"20000000-0000-0000-0000-000000000001","fecha":"' || now() || '","total":31.05,"items":[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":3,"precio":10.35,"grava":true}]}',false);
 select registrar_venta(current_setting('t.v')::jsonb);
 select registrar_venta(current_setting('t.v')::jsonb);
 select pg_temp.ok((select stock=97 from productos),'reenvío no descuenta doble');
@@ -53,5 +53,21 @@ select pg_temp.ok((select sum(cantidad)=50 from movimientos),'kardex cuadra con 
 set request.uid='00000000-0000-0000-0000-00000000000c';
 select pg_temp.ok((select count(*)=0 from ventas) and (select count(*)=0 from clientes) and (select count(*)=0 from perfiles) and (select count(*)=0 from pagos),'cuenta sin perfil no ve nada');
 select pg_temp.falla($$select registrar_dispositivo(gen_random_uuid())$$,'cuenta sin perfil no opera');
+
+-- ---------- importación y correcciones de auditoría ----------
+set role authenticated; set request.uid='00000000-0000-0000-0000-00000000000a';
+select anular_factura('40000000-0000-0000-0000-000000000004','error');
+select pg_temp.ok((select estado='aprobado' from ventas where id='40000000-0000-0000-0000-000000000003'),'anular la factura reabre el pedido');
+select importar_productos('[{"id":"10000000-0000-0000-0000-000000000001","codigo":"A1","nombre":"Arroz","precio":11,"existencia":70},{"id":"10000000-0000-0000-0000-000000000002","codigo":"B1","nombre":"Frijol","precio":20,"stock_inicial":30,"existencia":30}]', true);
+select importar_productos('[{"id":"10000000-0000-0000-0000-000000000002","codigo":"B1","nombre":"Frijol","precio":20,"stock_inicial":30,"existencia":30}]', false);
+select pg_temp.ok((select array_agg(stock order by codigo)='{70,30}' from productos),'importar fija existencia y reintentar no duplica');
+select pg_temp.ok((select sum(cantidad)=100 from movimientos),'kardex cuadra tras importar');
+select pg_temp.falla($$select importar_productos('[{"id":"10000000-0000-0000-0000-000000000003","codigo":" ","nombre":"X","precio":1}]')$$,'código vacío');
+select importar_clientes('[{"id":"20000000-0000-0000-0000-000000000002","nombre":"Nueva","ruta_id":"60000000-0000-0000-0000-000000000001","limite_credito":50}]','[{"id":"60000000-0000-0000-0000-000000000001","nombre":"Norte"}]');
+select pg_temp.ok((select r.nombre='Norte' from clientes c join rutas r on r.id=c.ruta_id),'importar cliente crea su ruta');
+set request.uid='00000000-0000-0000-0000-00000000000b';
+select pg_temp.falla($$select importar_productos('[]')$$,'vendedor no importa');
+select registrar_venta(current_setting('t.v')::jsonb || '{"id":"40000000-0000-0000-0000-000000000005","consecutivo":5,"condicion":"contado","fecha":"2026-01-01T10:00:00Z","pedido_id":"40000000-0000-0000-0000-000000000003","total":3,"items":[{"producto_id":"10000000-0000-0000-0000-000000000001","cantidad":3,"precio":1,"grava":false}]}');
+select pg_temp.ok((select alerta like '%atraso%' and alerta like '%Impuesto del producto%' and alerta like '%Precio menor%' from ventas where id='40000000-0000-0000-0000-000000000005'),'detecta precio, impuesto y fecha alterados');
 set role anon;
 select pg_temp.falla($$select * from clientes$$,'anónimo no lee');

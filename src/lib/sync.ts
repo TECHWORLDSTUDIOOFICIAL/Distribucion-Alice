@@ -116,7 +116,8 @@ async function marcar(e: EnCola, envio?: 'error', mensaje?: string) {
 
 // ---------- Bajar ----------
 type Consulta = { range(a: number, b: number): PromiseLike<{ data: unknown[] | null; error: { message: string } | null; status: number }> }
-async function todo<T>(q: () => Consulta): Promise<T[]> {
+export const DIAS_LOCALES = { admin: 366, vendedor: 60 } as const
+export async function todo<T>(q: () => Consulta): Promise<T[]> {
   const filas: T[] = []
   for (let i = 0; ; i += 1000) {
     const { data, error, status } = await q().range(i, i + 999)
@@ -129,7 +130,8 @@ async function todo<T>(q: () => Consulta): Promise<T[]> {
     if (data!.length < 1000) return filas
   }
 }
-const COLS_VENTA = 'id,tipo,numero,dispositivo_id,consecutivo,vendedor_id,creado_por,cliente_id,cliente_nombre,condicion,metodo,subtotal,descuento_pct,descuento,impuesto_pct,impuesto,total,saldo,estado,fecha,vence,pedido_id,notas,alerta,motivo_anulacion,actualizado_en,items:venta_items(linea,producto_id,descripcion,unidad,cantidad,precio,grava,total)'
+export const COLS_PAGO = 'id,numero,dispositivo_id,consecutivo,venta_id,cliente_id,creado_por,monto,metodo,nota,anulado,fecha,actualizado_en'
+export const COLS_VENTA = 'id,tipo,numero,dispositivo_id,consecutivo,vendedor_id,creado_por,cliente_id,cliente_nombre,condicion,metodo,subtotal,descuento_pct,descuento,impuesto_pct,impuesto,total,saldo,estado,fecha,vence,pedido_id,notas,alerta,motivo_anulacion,actualizado_en,items:venta_items(linea,producto_id,descripcion,unidad,cantidad,precio,grava,total)'
 
 async function bajar() {
   const perfiles = await todo<Perfil>(() => supabase.from('perfiles').select('id,nombre,email,rol,activo').order('id'))
@@ -148,7 +150,7 @@ async function bajar() {
 
   const admin = mio.rol === 'admin'
   if (cambioRol) await db.kv.bulkDelete(['marca_ventas', 'marca_pagos'])
-  const inicio = new Date(Date.now() - (admin ? 365 : 60) * 864e5).toISOString()
+  const inicio = new Date(Date.now() - DIAS_LOCALES[mio.rol] * 864e5).toISOString()
   const mv = await kv<string>('marca_ventas'), mp = await kv<string>('marca_pagos')
   const [config, rutas, clientes, productos, costos, ventas, pagos] = await Promise.all([
     todo(() => supabase.from('configuracion').select('*').order('id')),
@@ -158,11 +160,11 @@ async function bajar() {
     admin ? todo<never>(() => supabase.from('producto_costos').select('*').order('producto_id')) : [],
     todo<Venta & { actualizado_en: string }>(() => {
       const q = supabase.from('ventas').select(COLS_VENTA)
-      return (mv ? q.gte('actualizado_en', mv) : q.or(`fecha.gte.${inicio},saldo.neq.0,estado.in.(pendiente,aprobado)`)).order('actualizado_en').order('id')
+      return (mv ? q.gte('actualizado_en', mv) : q.or(`fecha.gte.${inicio},saldo.neq.0,estado.in.(pendiente,aprobado)`)).order('id')
     }),
     todo<Pago & { actualizado_en: string }>(() => {
-      const q = supabase.from('pagos').select('id,numero,dispositivo_id,consecutivo,venta_id,cliente_id,creado_por,monto,metodo,nota,anulado,fecha,actualizado_en')
-      return (mp ? q.gte('actualizado_en', mp) : q.gte('fecha', inicio)).order('actualizado_en').order('id')
+      const q = supabase.from('pagos').select(COLS_PAGO)
+      return (mp ? q.gte('actualizado_en', mp) : q.gte('fecha', inicio)).order('id')
     }),
   ])
 
@@ -193,7 +195,7 @@ async function bajar() {
       }
     }
     // Se retrocede 5 minutos para no perder transacciones que terminaron fuera de orden.
-    const marca = (f: { actualizado_en: string }[]) => new Date(Date.parse(f[f.length - 1].actualizado_en) - 3e5).toISOString()
+    const marca = (f: { actualizado_en: string }[]) => new Date(f.reduce((m, x) => Math.max(m, Date.parse(x.actualizado_en)), 0) - 3e5).toISOString()
     if (ventas.length) await db.kv.put({ k: 'marca_ventas', v: marca(ventas) })
     if (pagos.length) await db.kv.put({ k: 'marca_pagos', v: marca(pagos) })
   })
@@ -236,7 +238,7 @@ export function iniciarSync() {
   const visible = () => { if (document.visibilityState === 'visible') ya() }
   const caida = () => poner({ conexion: false })
   addEventListener('online', ya); addEventListener('offline', caida); document.addEventListener('visibilitychange', visible)
-  const t = setInterval(visible, 60_000)
+  const t = setInterval(visible, 120_000)
   ya()
   return () => { removeEventListener('online', ya); removeEventListener('offline', caida); document.removeEventListener('visibilitychange', visible); clearInterval(t) }
 }
