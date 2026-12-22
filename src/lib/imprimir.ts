@@ -69,7 +69,7 @@ export const docPrueba = (i: Impresora) => `<div class="c"><img src="./logo.png"
   <div>Deben verse completos los dos bordes del recuadro. Cada marca mide 1 cm.</div><hr><table><tr><td colspan="2">Arroz 5 lb áéíóúñ ¿¡</td></tr><tr><td>&nbsp;12 Unidad × 1,125.00</td><td class="d">13,500.00</td></tr><tr class="t"><td>TOTAL</td><td class="d">${e(dinero(13500))}</td></tr></table>`
 
 const encabezado = (c: Config) => `<div class="c"><img src="./logo.png" alt=""><br>${c.empresa !== 'Distribución Alice' ? `<b>${e(c.empresa)}</b><br>` : ''}
-  ${[c.identificacion, c.direccion, c.telefono && `Tel. ${c.telefono}`].filter(Boolean).map(e).join('<br>')}</div><hr>`
+  ${[c.identificacion, c.direccion, c.telefono && `Tel. ${c.telefono}`, c.correo].filter(Boolean).map(e).join('<br>')}</div><hr>`
 
 export function docVenta(v: Venta, c: Config, vendedor: string, cliente?: Cliente) {
   const pedido = v.tipo === 'pedido'

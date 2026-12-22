@@ -13,7 +13,7 @@ export type Permiso = (typeof PERMISOS)[number][0]
 export const BASICOS: Permiso[] = ['facturar', 'preventa', 'credito', 'cobrar', 'clientes', 'exportar']
 export interface Perfil { id: string; nombre: string; email: string; rol: Rol; activo: boolean; permisos?: Permiso[]; con_pin?: boolean }
 export interface Config {
-  id: number; empresa: string; identificacion: string; direccion: string; telefono: string; moneda: string
+  id: number; empresa: string; identificacion: string; direccion: string; telefono: string; correo?: string; moneda: string
   impuesto_nombre: string; impuesto_pct: number; descuento_max: number; papel: '58' | '80' | 'carta'; pie: string
 }
 export interface Ruta { id: string; nombre: string; dias: string; activo: boolean }

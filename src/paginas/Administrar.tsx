@@ -66,7 +66,7 @@ export function Ajustes() {
   }
   return <><div className="cabeza"><h1>Ajustes</h1></div><form className="pila" style={{ maxWidth: 720 }} onSubmit={enviar}>
     <section className="tarjeta pila"><h2>Datos que salen en la factura</h2><Campo t="Nombre de la empresa" name="empresa" required defaultValue={c.empresa} />
-      <div className="rejilla2"><Campo t="Registro fiscal" name="identificacion" defaultValue={c.identificacion} /><Campo t="Teléfono" name="telefono" defaultValue={c.telefono} /></div><Campo t="Dirección" name="direccion" defaultValue={c.direccion} /><Campo t="Mensaje al pie" name="pie" defaultValue={c.pie} /></section>
+      <div className="rejilla2"><Campo t="Registro fiscal" name="identificacion" defaultValue={c.identificacion} /><Campo t="Teléfono" name="telefono" defaultValue={c.telefono} /></div><div className="rejilla2"><Campo t="Dirección" name="direccion" defaultValue={c.direccion} /><Campo t="Correo" name="correo" type="email" defaultValue={c.correo} /></div><Campo t="Mensaje al pie" name="pie" defaultValue={c.pie} /></section>
     <section className="tarjeta pila"><h2>Dinero</h2><div className="rejilla2"><Campo t="Símbolo de moneda" name="moneda" required maxLength={5} defaultValue={c.moneda} />
       <Campo t="Nombre del impuesto" name="impuesto_nombre" defaultValue={c.impuesto_nombre} /><Campo t="Impuesto %" name="impuesto_pct" type="number" min="0" max="100" step="0.01" defaultValue={c.impuesto_pct} ayuda="Se suma al precio. Use 0 si no cobra impuesto" />
       <Campo t="Descuento máximo del vendedor %" name="descuento_max" type="number" min="0" max="100" step="0.01" defaultValue={c.descuento_max} ayuda="Use 0 para que no pueda dar descuentos" /></div></section>
