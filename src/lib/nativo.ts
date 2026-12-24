@@ -5,7 +5,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 
 export const esNativo = Capacitor.isNativePlatform()
 export const VERSION = __VERSION__
-const SITIO = 'https://techworldstudiooficial.github.io/Distribucion-Alice/'
+const SITIO = 'https://distribucionalice8.github.io/Distribucion-Alice/'
 export const ENLACE_APK = `${SITIO}descargas/Distribucion-Alice.apk`
 
 export interface Bluetooth { mac: string; nombre: string }
